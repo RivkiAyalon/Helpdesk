@@ -22,7 +22,8 @@ npm workspaces monorepo:
 ├── server/                  Express 5 + TypeScript (ESM, run with tsx)
 │   ├── src/index.ts         App entry; GET /api/health checks the database
 │   ├── src/db.ts            Shared PrismaClient (PrismaPg driver adapter)
-│   ├── src/scripts/         One-off scripts (prisma-test.ts)
+│   ├── src/auth.ts          Better Auth config (email/password, DB sessions)
+│   ├── src/scripts/         One-off scripts (prisma-test.ts, seed-admin.ts)
 │   ├── src/generated/prisma Generated Prisma client (gitignored, do not edit)
 │   ├── prisma/schema.prisma Database schema
 │   ├── prisma/migrations/   SQL migrations (committed)
@@ -48,6 +49,8 @@ Run from the repo root:
 | `npm run db:migrate` | Create and apply a migration after editing `schema.prisma` |
 | `npm run db:generate` | Regenerate the Prisma client |
 | `npm run db:test` | Prisma smoke test: write, read back and delete a sample ticket |
+| `npm run db:seed-admin` | Create the first admin from `ADMIN_*` vars in `server/.env` (idempotent) |
+| `npm run user:create -- --email <e> --password <p> --name "<n>" [--role AGENT|ADMIN]` | Create a login account (stopgap until the Phase 3 user API) |
 | `npm run typecheck -w server` | Type-check the server |
 
 ## Conventions and gotchas
@@ -59,3 +62,6 @@ Run from the repo root:
 - React Router is v8 in declarative mode: import from `react-router` (not `react-router-dom`).
 - Tailwind CSS v4: no `tailwind.config.js`; configured via `@tailwindcss/vite` and `@import "tailwindcss"` in `src/index.css`.
 - Never commit `.env` files. Add new variables to `server/.env.example`.
+- Auth is Better Auth, mounted at `/api/auth/*splat` **before** `express.json()`. Public sign-up is disabled; users are created server-side via `createUserWithPassword` in `src/users.ts`. Get the current user in a route with `auth.api.getSession({ headers: fromNodeHeaders(req.headers) })`.
+- Better Auth owns the `User`, `Session`, `Account`, `Verification` models: keep their field names. Passwords live in `Account.password` (providerId `credential`), not on `User`.
+- Login methods: email/password for everyone; Google is optional (only when `GOOGLE_CLIENT_ID`/`SECRET` are set), cannot create users (`disableSignUp`), and auto-links to the existing user with the same email. Each login method is one `Account` row; `GET /api/auth/list-accounts` shows them.

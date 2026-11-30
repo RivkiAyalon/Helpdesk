@@ -12,7 +12,9 @@
     "db:migrate": "npm run db:migrate -w server",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
-    "db:test": "npm run db:test -w server"
+    "db:test": "npm run db:test -w server",
+    "db:seed-admin": "npm run db:seed-admin -w server",
+    "user:create": "npm run user:create -w server --"
   },
   "devDependencies": {
     "concurrently": "^10.0.7"
