@@ -16,7 +16,9 @@ npm workspaces monorepo:
 .
 ├── client/                  React 19 + TypeScript + Vite
 │   ├── src/main.tsx         Entry: BrowserRouter + Tailwind CSS import
-│   ├── src/App.tsx          Route table (React Router, declarative mode)
+│   ├── src/App.tsx          Route table (React Router, declarative mode); all routes inside Layout
+│   ├── src/components/      Layout.tsx: nav bar (user name + Sign out) and <Outlet />
+│   ├── src/lib/auth-client.ts Better Auth React client (authClient.useSession, signIn, signOut)
 │   ├── src/pages/           One component per page
 │   └── vite.config.ts       Tailwind plugin; proxies /api → http://localhost:3000
 ├── server/                  Express 5 + TypeScript (ESM, run with tsx)
