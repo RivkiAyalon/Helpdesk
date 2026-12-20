@@ -97,6 +97,8 @@ export function actionLabel(event: Pick<TicketDetail['auditEvents'][number], 'ac
       return event.details?.followUpOf ? `הפנייה נוצרה כהמשך לפנייה הסגורה #${event.details.followUpOf}` : 'הפנייה נוצרה'
     case 'REPLY_RECEIVED':
       return 'התקבלה תגובה מהפונה'
+    case 'REPLY_APPROVED':
+      return 'תשובה אושרה ונכנסה לתור השליחה'
     case 'STATUS_CHANGED':
       return `הסטטוס שונה מ"${label(STATUS_LABELS, from)}" ל"${label(STATUS_LABELS, to)}"`
     case 'CATEGORY_CHANGED':

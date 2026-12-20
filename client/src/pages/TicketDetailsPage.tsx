@@ -118,7 +118,7 @@ function TicketView({ ticket, onChange }: { ticket: TicketDetail; onChange: (tic
                     {m.author?.name ?? SENDER_LABELS[m.sender]}
                     <span className="font-normal text-muted-foreground">
                       {' '}
-                      · {m.direction === 'INBOUND' ? 'התקבלה' : 'נשלחה'}
+                      · {m.direction === 'INBOUND' ? 'התקבלה' : 'יוצאת'}
                     </span>
                   </span>
                   <time dateTime={m.createdAt}>{formatDate(m.createdAt)}</time>

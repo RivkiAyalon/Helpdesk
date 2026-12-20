@@ -29,6 +29,7 @@ npm workspaces monorepo:
 │   ├── src/index.ts         Starts the app on PORT
 │   ├── src/routes/tickets.ts /api/tickets: list, stats, details, PATCH (requireAuth)
 │   ├── src/routes/users.ts  /api/users: list, create agent, edit, delete (requireAuth + requireAdmin)
+│   ├── src/routes/drafts.ts /api/tickets/:ticketId/drafts: draft replies, preview, idempotent approve (requireAuth)
 │   ├── src/middleware/auth.ts requireAuth, requireAdmin, requireTrustedOrigin
 │   ├── src/db.ts            Shared PrismaClient (PrismaPg driver adapter)
 │   ├── src/auth.ts          Better Auth config (email/password, optional Google, roles, DB sessions)
@@ -113,6 +114,8 @@ Rules enforced by the database (migration `20261220160000_tickets_messages_audit
 - **Inbound messages need `provider` and `externalMessageId`** (CHECK). Outbound messages leave them null until sent, then set them. The unique index ignores NULLs, so pending messages don't collide. Use the pair to ignore duplicate webhooks.
 - **SYSTEM audit events have no `actorUserId`** (CHECK). USER events point at a staff user. If that user is deleted, `actorUserId` becomes null.
 - A ticket can't be its own parent (CHECK), and `version >= 1`.
+- **Draft** (`drafts`): `ticketId`, `body`, `status` (`DRAFT`/`APPROVED`), `version`, `authorId?`, `approvedById?`, `approvedAt?`, `messageId?` (unique). CHECK: approved ⇔ `messageId` and `approvedAt` set; the body isn't blank. There's no recipient column on purpose.
+- **OutboxItem** (`outbox`): one per outbound message (`messageId` unique), `ticketId`, `toEmail` and `subject` (copied from the ticket when approved), `status` (`PENDING`/`SENT`/`FAILED`), `attempts`, `lastError?`, `sentAt?` (CHECK: set when SENT), and `actionId` (unique) + `requestHash` for idempotent approval. The sending worker isn't built yet; it will pick `PENDING` items.
 - Write a ticket and its first message and audit event together: nested `create` or `prisma.$transaction`.
 - **Optimistic locking**: update with `updateMany({ where: { id, version }, data: { ..., version: { increment: 1 } } })` and check `count`: 0 means someone else changed the ticket first (answer 409). See `PATCH /api/tickets/:id`.
 
@@ -144,6 +147,16 @@ Rules enforced by the database (migration `20261220160000_tickets_messages_audit
   - In one transaction it updates the ticket, increments `version`, and writes one USER audit event per changed field (`STATUS_CHANGED` / `CATEGORY_CHANGED` with `{ from, to }`, `actorUserId` = `req.user.id`). It returns the updated `{ ticket }`.
   - Errors carry a stable `code` (`NOT_FOUND`, `STALE_VERSION`, `TICKET_CLOSED`, `INVALID_TRANSITION`, `NO_CHANGE`). The client maps these to Hebrew; don't match on the English `error` text.
 - Return explicit `select`s, never whole rows, so new columns aren't leaked by accident.
+
+**Draft replies** (`server/src/routes/drafts.ts`, `/api/tickets/:ticketId/drafts`, `requireAuth`: any agent or admin; writes need the trusted Origin)
+- `GET /` lists the ticket's drafts, newest first. `POST / { body }` creates one (201); the author is `req.user`. `PATCH /:draftId { body, version }` edits it: a stale `version` returns 409 `STALE_VERSION`, and an approved draft returns 409 `DRAFT_APPROVED`. `GET /:draftId/preview` returns `{ preview: { to, toName, subject, body } }`.
+- **The recipient is always the ticket's `requesterEmail`**, read by the server at preview and approval. Any extra field (`to`, `recipient`, `authorId`, ...) returns 400. The subject is `replySubject(ticket.subject)` ("Re: …", never doubled). A CLOSED ticket returns 400 `TICKET_CLOSED` for create, edit and approve.
+- `POST /:draftId/approve { actionId, body }`: `actionId` is a client-generated id (UUID, 8–100 `[A-Za-z0-9_-]`), and `body` is the text the agent previewed. In **one transaction** it creates an OUTBOUND/AGENT message (`provider` and `externalMessageId` null until sent), sets the draft to APPROVED, creates **one** PENDING outbox item, writes a USER `REPLY_APPROVED` audit event (`details: { draftId, outboxId }`) and bumps `updatedAt`. Ticket status and version don't change. It returns 201 `{ draft, message, outbox, replayed: false }`.
+  - **Same `actionId`, same content** (sha256 of ticket id, draft id and body) → 200 with the original result and `replayed: true`. Nothing is created.
+  - **Same `actionId`, different content** (other body or other draft) → 409 `ACTION_ID_REUSED`. Nothing is created.
+  - The draft changed since preview (`body` ≠ saved body) → 409 `DRAFT_CHANGED`. Already approved under another `actionId` → 409 `ALREADY_APPROVED`.
+  - Concurrency: the draft update (`updateMany where status DRAFT`) lets one approval win. Every failure re-checks `actionId`, so a racing retry with the same id and content still gets the original result. Tests: `server/tests/drafts.test.ts`.
+- No UI yet: the ticket page shows approved replies as outgoing messages ("יוצאת") and the `REPLY_APPROVED` history line, but there's no draft editor.
 
 **Pages** (`/` dashboard, `/tickets`, `/tickets/:id`, all inside `RequireAuth`; navbar link "פניות")
 - **The whole UI is Hebrew and RTL**: `<html lang="he" dir="rtl">` in `client/index.html`. Write new UI text in Hebrew, and use logical classes (`ms-`/`me-`/`ps-`/`pe-`/`start`/`end`), not `ml-`/`mr-`/`left`/`right`. Put LTR fragments such as email addresses in an inline `<span dir="ltr">` inside a block that follows the page, so they stay right-aligned. Use `dir="auto"` for user text that could be in either language (subjects, bodies). Labels live in `lib/tickets.ts`.

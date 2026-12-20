@@ -54,7 +54,8 @@
 - [ ] Set up email provider (SendGrid/Mailgun)
 - [x] Create tickets from inbound emails in one transaction, ignoring repeated messages (`receiveInboundMessage`, tested with fixture emails via `demo:inbox` and `demo:seed`)
 - [ ] Implement inbound email webhook to create tickets
-- [ ] Implement outbound email sending when an agent replies
+- [x] Draft replies and outbox: agents save, edit and preview drafts; approval creates the outbound message and one outbox item idempotently (API + tests; no UI yet)
+- [ ] Implement outbound email sending when an agent replies (worker that sends outbox items)
 - [x] Handle email threading (replies linked to existing tickets): in `receiveInboundMessage`, by reply headers + same sender; replies to closed tickets become follow-ups. Tested with fixtures; the webhook still has to call it
 
 ## Phase 7: Dashboard
