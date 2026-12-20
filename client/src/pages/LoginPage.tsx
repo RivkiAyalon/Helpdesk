@@ -9,8 +9,8 @@ import { Input } from '@/components/ui/input'
 import { authClient } from '@/lib/auth-client.ts'
 
 const loginSchema = z.object({
-  email: z.string().trim().min(1, 'Enter your email.').pipe(z.email('Enter a valid email address.')),
-  password: z.string().min(1, 'Enter your password.'),
+  email: z.string().trim().min(1, 'יש להזין כתובת אימייל.').pipe(z.email('כתובת האימייל לא תקינה.')),
+  password: z.string().min(1, 'יש להזין סיסמה.'),
 })
 
 type LoginValues = z.infer<typeof loginSchema>
@@ -36,7 +36,7 @@ export default function LoginPage() {
     if (error) {
       form.setError('root.server', {
         message:
-          error.status === 401 ? 'Incorrect email or password.' : (error.message ?? 'Sign in failed. Please try again.'),
+          error.status === 401 ? 'האימייל או הסיסמה שגויים.' : 'ההתחברות נכשלה. נסו שוב.',
       })
       return
     }
@@ -47,8 +47,8 @@ export default function LoginPage() {
     <main className="flex justify-center px-4 py-16">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle className="text-2xl">Sign in</CardTitle>
-          <CardDescription>Use the account your administrator created for you.</CardDescription>
+          <CardTitle className="text-2xl">התחברות</CardTitle>
+          <CardDescription>התחברו עם החשבון שמנהל המערכת יצר עבורכם.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={form.handleSubmit(onSubmit)} noValidate>
@@ -58,11 +58,12 @@ export default function LoginPage() {
                 control={form.control}
                 render={({ field, fieldState }) => (
                   <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor="login-email">Email</FieldLabel>
+                    <FieldLabel htmlFor="login-email">אימייל</FieldLabel>
                     <Input
                       {...field}
                       id="login-email"
                       type="email"
+                      dir="ltr"
                       autoComplete="email"
                       aria-invalid={fieldState.invalid}
                     />
@@ -76,11 +77,12 @@ export default function LoginPage() {
                 control={form.control}
                 render={({ field, fieldState }) => (
                   <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor="login-password">Password</FieldLabel>
+                    <FieldLabel htmlFor="login-password">סיסמה</FieldLabel>
                     <Input
                       {...field}
                       id="login-password"
                       type="password"
+                      dir="ltr"
                       autoComplete="current-password"
                       aria-invalid={fieldState.invalid}
                     />
@@ -94,7 +96,7 @@ export default function LoginPage() {
               )}
 
               <Button type="submit" className="w-full" disabled={isSubmitting}>
-                {isSubmitting ? 'Signing in…' : 'Sign in'}
+                {isSubmitting ? 'מתחברים…' : 'התחברות'}
               </Button>
             </FieldGroup>
           </form>

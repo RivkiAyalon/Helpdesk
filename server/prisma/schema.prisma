@@ -184,8 +184,10 @@ model Message {
 // Append-only history of what happened to a ticket and who did it.
 model AuditEvent {
   id          Int            @id @default(autoincrement())
-  // What happened, e.g. "TICKET_CREATED", "STATUS_CHANGED", "MESSAGE_SENT".
+  // What happened, e.g. "TICKET_CREATED", "STATUS_CHANGED", "CATEGORY_CHANGED".
   action      String
+  // Extra facts about the change, e.g. { "from": "OPEN", "to": "RESOLVED" }.
+  details     Json?
   ticketId    Int
   ticket      Ticket         @relation(fields: [ticketId], references: [id], onDelete: Restrict)
   actorType   AuditActorType

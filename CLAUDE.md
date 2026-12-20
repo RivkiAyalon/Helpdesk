@@ -17,15 +17,15 @@ npm workspaces monorepo:
 ├── client/                  React 19 + TypeScript + Vite
 │   ├── src/main.tsx         Entry: BrowserRouter + Tailwind CSS import
 │   ├── src/App.tsx          Route table (React Router, declarative mode); all routes inside Layout
-│   ├── src/components/      Layout.tsx: nav bar ("פניות" tickets link, Users link for admins, user name, Sign out) and <Outlet />; RequireAuth.tsx and RequireAdmin.tsx route guards
+│   ├── src/components/      Layout.tsx: nav bar ("מוקד התמיכה" home link, "פניות", "משתמשים" for admins, user name, "התנתקות") and <Outlet />; RequireAuth.tsx and RequireAdmin.tsx route guards
 │   ├── src/lib/auth-client.ts Better Auth React client (authClient.useSession, signIn, signOut)
-│   ├── src/lib/api.ts       apiGet, ApiError and the useApi hook (loading / error / ready)
+│   ├── src/lib/api.ts       apiGet, apiSend, ApiError (status + code) and the useApi hook (loading / error / ready, setData)
 │   ├── src/lib/tickets.ts   Ticket API types, Hebrew labels, formatDate, errorMessage
-│   ├── src/pages/           One component per page (TicketsPage, TicketDetailsPage, UsersPage, ...)
+│   ├── src/pages/           One component per page (HomePage = dashboard, TicketsPage, TicketDetailsPage, UsersPage, ...)
 │   └── vite.config.ts       Tailwind plugin; proxies /api → http://localhost:3000
 ├── server/                  Express 5 + TypeScript (ESM, run with tsx)
 │   ├── src/index.ts         App entry and routes (/api/health, /api/me, /api/users)
-│   ├── src/routes/tickets.ts GET /api/tickets and GET /api/tickets/:id (requireAuth)
+│   ├── src/routes/tickets.ts /api/tickets: list, stats, details, PATCH (requireAuth)
 │   ├── src/middleware/auth.ts requireAuth, requireAdmin, requireTrustedOrigin
 │   ├── src/db.ts            Shared PrismaClient (PrismaPg driver adapter)
 │   ├── src/auth.ts          Better Auth config (email/password, optional Google, roles, DB sessions)
@@ -85,7 +85,7 @@ Schema in `server/prisma/schema.prisma`; values come from `project-scope.md`.
 
 - **Ticket**: `subject`, `requesterEmail`, `requesterName?`, `status` (`OPEN`/`RESOLVED`/`CLOSED`, default `OPEN`), `category` (`GENERAL_QUESTION`/`TECHNICAL_QUESTION`/`REFUND_REQUEST`, default `GENERAL_QUESTION`), `aiSummary?`, `assignedToId?`, `version` (starts at 1), `parentTicketId?` (self relation `parentTicket` / `followUps` for follow-ups), `createdAt`, `updatedAt`.
 - **Message**: `ticketId`, `direction` (`INBOUND`/`OUTBOUND`), `sender` (`CUSTOMER`/`AGENT`/`AI`), `authorId?` (agent), `body`, `provider?` + `externalMessageId?` (unique together), `createdAt`.
-- **AuditEvent**: `action` (string, e.g. `TICKET_CREATED`), `ticketId`, `actorType` (`USER`/`SYSTEM`), `actorUserId?`, `createdAt`. Append-only: never update or delete rows.
+- **AuditEvent**: `action` (`TICKET_CREATED`, `STATUS_CHANGED`, `CATEGORY_CHANGED`, ...), `details?` (JSON, e.g. `{ "from": "OPEN", "to": "RESOLVED" }`), `ticketId`, `actorType` (`USER`/`SYSTEM`), `actorUserId?`, `createdAt`. Append-only: never update or delete rows. When adding an action, also add its Hebrew text to `actionLabel` in `client/src/lib/tickets.ts`.
 
 Rules enforced by the database (migration `20261220160000_tickets_messages_audit`):
 - **Tickets are never deleted.** A trigger rejects `DELETE` on `tickets`, and messages and audit events reference tickets with `ON DELETE RESTRICT`. Close tickets instead. Tests must clean up by rolling back a transaction (see `src/scripts/prisma-test.ts`).
@@ -93,7 +93,7 @@ Rules enforced by the database (migration `20261220160000_tickets_messages_audit
 - **SYSTEM audit events have no `actorUserId`** (CHECK). USER events point at a staff user. If that user is deleted, `actorUserId` becomes null.
 - A ticket can't be its own parent (CHECK), and `version >= 1`.
 - Write a ticket and its first message and audit event together: nested `create` or `prisma.$transaction`.
-- **Optimistic locking**: update with `where: { id, version }` and `data: { ..., version: { increment: 1 } }`. If no row matches (Prisma error P2025), someone else changed the ticket first.
+- **Optimistic locking**: update with `updateMany({ where: { id, version }, data: { ..., version: { increment: 1 } } })` and check `count`: 0 means someone else changed the ticket first (answer 409). See `PATCH /api/tickets/:id`.
 
 **Inbound email** (`src/inbound.ts`)
 - `receiveInboundMessage(prisma, config)` is the one way an inbound email becomes a ticket. It creates the ticket, an INBOUND/CUSTOMER message and a SYSTEM `TICKET_CREATED` audit event in one transaction. It returns `{ ticketId, created }`.
@@ -110,14 +110,22 @@ Rules enforced by the database (migration `20261220160000_tickets_messages_audit
 **API** (`server/src/routes/tickets.ts`, mounted at `/api/tickets`, `requireAuth` for agents and admins)
 - `GET /api/tickets?status=&category=&q=&page=&pageSize=` returns `{ tickets, total, page, pageSize, totalPages }`. `status` and `category` take enum values. `q` searches `subject` and `requesterEmail` (case-insensitive contains, max 200 chars). Results are sorted by `updatedAt` desc, then `id` desc. `pageSize` defaults to 20 and is capped at 50.
 - Invalid or repeated parameters return **400** with `{ error }` instead of being ignored. Validate new parameters the same way (`param` / `oneOf` / `positiveInt`).
-- `GET /api/tickets/:id` returns `{ ticket }` with `messages` (oldest first), `auditEvents` (oldest first), `assignedTo`, `parentTicket` and `followUps`. A non-numeric id returns 400; a missing one returns 404.
+- `GET /api/tickets/:id` returns `{ ticket }` (`ticketDetailSelect`) with `version`, `messages` (oldest first), `auditEvents` (oldest first, with `details`), `assignedTo`, `parentTicket` and `followUps`. A non-numeric id returns 400; a missing one returns 404.
+- `GET /api/tickets/stats` returns `{ total, byStatus, byCategory, recentOpen }`. Every enum value is present (0 when there are none). `recentOpen` is the 5 most recently updated OPEN tickets. It's registered before `/:id`; keep it that way.
+- `PATCH /api/tickets/:id` takes `{ version, status?, category? }`. Unknown fields return 400. `requireTrustedOrigin` applies, as for every PATCH.
+  - **Status transitions** (`ALLOWED_TRANSITIONS`): OPEN → RESOLVED, RESOLVED → OPEN, RESOLVED → CLOSED. **CLOSED is final**: nothing on a closed ticket can change, not even the category. Anything else returns 400.
+  - **Optimistic locking**: `version` must equal the ticket's current version, else **409** `{ code: "STALE_VERSION", currentVersion }` and nothing is written. The version is checked before the rules, and the update itself is `updateMany where { id, version }`, so concurrent saves have exactly one winner.
+  - In one transaction it updates the ticket, increments `version`, and writes one USER audit event per changed field (`STATUS_CHANGED` / `CATEGORY_CHANGED` with `{ from, to }`, `actorUserId` = `req.user.id`). It returns the updated `{ ticket }`.
+  - Errors carry a stable `code` (`NOT_FOUND`, `STALE_VERSION`, `TICKET_CLOSED`, `INVALID_TRANSITION`, `NO_CHANGE`). The client maps these to Hebrew; don't match on the English `error` text.
 - Return explicit `select`s, never whole rows, so new columns aren't leaked by accident.
 
-**Pages** (`/tickets`, `/tickets/:id`, inside `RequireAuth`; navbar link "פניות")
-- Hebrew and RTL: the page's `<main>` has `dir="rtl" lang="he"` (the rest of the app is still English and LTR). Put LTR fragments such as email addresses in an inline `<span dir="ltr">` inside a block that follows the page, so they stay right-aligned. Use `dir="auto"` for user text that could be in either language (subjects, bodies). Labels live in `lib/tickets.ts`.
+**Pages** (`/` dashboard, `/tickets`, `/tickets/:id`, all inside `RequireAuth`; navbar link "פניות")
+- **The whole UI is Hebrew and RTL**: `<html lang="he" dir="rtl">` in `client/index.html`. Write new UI text in Hebrew, and use logical classes (`ms-`/`me-`/`ps-`/`pe-`/`start`/`end`), not `ml-`/`mr-`/`left`/`right`. Put LTR fragments such as email addresses in an inline `<span dir="ltr">` inside a block that follows the page, so they stay right-aligned. Use `dir="auto"` for user text that could be in either language (subjects, bodies). Labels live in `lib/tickets.ts`.
 - **Email bodies are untrusted.** Render them as React text with `whitespace-pre-wrap`. Never use `dangerouslySetInnerHTML` or parse them as HTML.
 - List filters live in the URL (`useSearchParams`): `status`, `category`, `q`, `page`, and a hidden `pageSize`. Changing a filter resets `page`. Ticket links pass `state: { listSearch: location.search }`, and the details page's back link goes to `/tickets${listSearch}`, so the filters survive Back, the back link and a refresh.
 - Fetch with `useApi(path)` from `lib/api.ts`. It gives `state.kind` of `loading` / `error` / `ready` and `reload()`, and aborts stale requests. Every page shows loading, empty and error states (with "נסו שוב"). Map errors to Hebrew with `errorMessage`.
+- Dashboard (`HomePage`): cards from `/api/tickets/stats`. Each card links to `/tickets` with the matching filter (`?status=` / `?category=`), so counts and lists use the same queries.
+- Ticket controls (`TicketControls` in `TicketDetailsPage`): show only the buttons in `STATUS_ACTIONS` (a client copy of the transitions; the server is the authority). Closing asks for inline confirmation first; don't use `window.confirm`. Each save sends the shown `version` and replaces the page data with the returned ticket (`useApi().setData`). On 409 it shows the conflict message and loads the latest ticket instead of overwriting.
 
 ## Authentication
 

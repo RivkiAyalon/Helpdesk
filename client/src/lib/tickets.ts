@@ -42,10 +42,31 @@ export type TicketDetail = TicketSummary & {
   auditEvents: {
     id: number
     action: string
+    details: { from?: string; to?: string } | null
     actorType: 'USER' | 'SYSTEM'
     createdAt: string
     actorUser: UserRef | null
   }[]
+}
+
+export type TicketStats = {
+  total: number
+  byStatus: Record<TicketStatus, number>
+  byCategory: Record<TicketCategory, number>
+  recentOpen: Pick<TicketSummary, 'id' | 'subject' | 'requesterEmail' | 'category' | 'updatedAt'>[]
+}
+
+/**
+ * Status changes the server allows (server/src/routes/tickets.ts ALLOWED_TRANSITIONS).
+ * The server is the authority; this only decides which buttons to show.
+ */
+export const STATUS_ACTIONS: Record<TicketStatus, { to: TicketStatus; label: string; final?: boolean }[]> = {
+  OPEN: [{ to: 'RESOLVED', label: 'סימון כנפתרה' }],
+  RESOLVED: [
+    { to: 'OPEN', label: 'פתיחה מחדש' },
+    { to: 'CLOSED', label: 'סגירת הפנייה', final: true },
+  ],
+  CLOSED: [],
 }
 
 // ─── Hebrew labels ──────────────────────────────────────────────────────────
@@ -68,13 +89,23 @@ export const SENDER_LABELS: Record<TicketDetail['messages'][number]['sender'], s
   AI: 'מענה אוטומטי',
 }
 
-const ACTION_LABELS: Record<string, string> = {
-  TICKET_CREATED: 'הפנייה נוצרה',
+/** A Hebrew line for an audit event. Unknown actions fall back to the raw code, so new ones still show up. */
+export function actionLabel(event: Pick<TicketDetail['auditEvents'][number], 'action' | 'details'>) {
+  const { from, to } = event.details ?? {}
+  switch (event.action) {
+    case 'TICKET_CREATED':
+      return 'הפנייה נוצרה'
+    case 'STATUS_CHANGED':
+      return `הסטטוס שונה מ"${label(STATUS_LABELS, from)}" ל"${label(STATUS_LABELS, to)}"`
+    case 'CATEGORY_CHANGED':
+      return `הקטגוריה שונתה מ"${label(CATEGORY_LABELS, from)}" ל"${label(CATEGORY_LABELS, to)}"`
+    default:
+      return event.action
+  }
 }
 
-/** Unknown actions fall back to the raw code, so new audit actions still show up. */
-export function actionLabel(action: string) {
-  return ACTION_LABELS[action] ?? action
+function label(labels: Record<string, string>, value: string | undefined) {
+  return value === undefined ? '?' : (labels[value] ?? value)
 }
 
 export const STATUS_STYLES: Record<TicketStatus, string> = {
@@ -91,8 +122,13 @@ export function formatDate(iso: string) {
 /** A Hebrew message for a failed request. */
 export function errorMessage(error: unknown) {
   if (error instanceof ApiError) {
+    if (error.code === 'TICKET_CLOSED') return 'הפנייה סגורה ולא ניתן לשנות אותה.'
+    if (error.code === 'INVALID_TRANSITION') return 'אי אפשר לעבור לסטטוס הזה מהסטטוס הנוכחי.'
+    if (error.code === 'NO_CHANGE') return 'לא היה מה לשנות: לפנייה כבר יש את הערכים האלה.'
     if (error.status === 401) return 'פג תוקף ההתחברות. יש להתחבר מחדש.'
+    if (error.status === 403) return 'אין לכם הרשאה לפעולה הזו.'
     if (error.status === 404) return 'הפנייה לא נמצאה.'
+    if (error.status === 409) return 'מישהו אחר עדכן את הפנייה בינתיים. הנתונים רועננו, בדקו ונסו שוב.'
     if (error.status === 400) return 'הבקשה לא תקינה.'
   }
   return 'לא ניתן לטעון את הנתונים. בדקו את החיבור ונסו שוב.'

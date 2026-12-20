@@ -51,7 +51,7 @@ export default function TicketsPage() {
   const hasFilters = Boolean(status || category || q)
 
   return (
-    <main dir="rtl" lang="he" className="px-4 py-10">
+    <main className="px-4 py-10">
       <div className="mx-auto max-w-5xl">
         <h1 className="text-3xl font-bold">פניות</h1>
 

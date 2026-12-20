@@ -29,17 +29,17 @@ function NavBar() {
     <header className="border-b border-slate-200 bg-white">
       <nav className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
         <Link to="/" className="text-lg font-semibold">
-          Helpdesk
+          מוקד התמיכה
         </Link>
 
         {isPending ? null : session ? (
           <div className="flex min-w-0 items-center gap-3">
-            <Link to="/tickets" lang="he" className="text-sm font-medium text-slate-700 hover:underline">
+            <Link to="/tickets" className="text-sm font-medium text-slate-700 hover:underline">
               פניות
             </Link>
             {session.user.role === 'ADMIN' && (
               <Link to="/users" className="text-sm font-medium text-slate-700 hover:underline">
-                Users
+                משתמשים
               </Link>
             )}
             <span className="truncate text-sm text-slate-700">{session.user.name}</span>
@@ -49,12 +49,12 @@ function NavBar() {
               disabled={signingOut}
               className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-100 disabled:opacity-50"
             >
-              {signingOut ? 'Signing out…' : 'Sign out'}
+              {signingOut ? 'מתנתקים…' : 'התנתקות'}
             </button>
           </div>
         ) : (
           <Link to="/login" className="text-sm font-medium text-blue-700 hover:underline">
-            Sign in
+            התחברות
           </Link>
         )}
       </nav>

@@ -35,7 +35,8 @@
 - [ ] Implement create ticket API endpoint
 - [x] Implement list tickets API endpoint (with filtering by status and category, sorting)
 - [x] Implement get ticket API endpoint
-- [ ] Implement update ticket API endpoint (change status, assign agent)
+- [x] Change ticket status and category (`PATCH /api/tickets/:id`: allowed transitions, optimistic locking, audit events) with controls on the ticket page
+- [ ] Implement update ticket API endpoint (change status, assign agent): assigning is still missing
 - [x] Create ticket list page with filtering and sorting (sorted by last update; search and pagination too)
 - [x] Create ticket detail page
 
@@ -58,10 +59,10 @@
 
 ## Phase 7: Dashboard
 
-- [ ] Create dashboard page with ticket overview stats (open, resolved, closed counts)
-- [ ] Add tickets by category breakdown
-- [ ] Add recent tickets list
-- [ ] Add quick filters to navigate to filtered ticket list
+- [x] Create dashboard page with ticket overview stats (open, resolved, closed counts)
+- [x] Add tickets by category breakdown
+- [x] Add recent tickets list (recently updated open tickets)
+- [x] Add quick filters to navigate to filtered ticket list (each dashboard card)
 
 ## Phase 8: Polish & Deployment
 

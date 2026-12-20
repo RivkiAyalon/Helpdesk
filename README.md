@@ -82,7 +82,7 @@ Open http://localhost:5173/login and sign in with an account from `server/.env`:
 
 `.env.example` uses `admin@example.com` and `agent@example.com`. Choose your own passwords in `server/.env` before seeding.
 
-The welcome screen calls `GET /api/health` and shows the server's response:
+In Assignment 1 the home page was a welcome screen that showed the `GET /api/health` response. It is now the dashboard (see [Dashboard](#dashboard)):
 
 ![Helpdesk welcome screen showing the server health response](docs/welcome-screen.png)
 
@@ -153,6 +153,34 @@ Tested on 2026-12-20 in Chrome with the 3 demo tickets:
 | Signed out | `/tickets` and `/tickets/10` redirect to `/login`; API 401 ✅ |
 
 API checks with curl: bad `status`, `pageSize=500`, `page=0`, a repeated `status` and a non-numeric id all return 400. An unknown id returns 404.
+
+## Dashboard
+
+The home page (`/`) is a Hebrew dashboard. It shows ticket counts by status and by category, read from the database, and the 5 most recently updated open tickets. Each card opens the ticket list with the matching filter.
+
+## Changing a ticket's status and category
+
+On a ticket's page, agents and admins can change the status and the category:
+
+| Current status | Can change to |
+| --- | --- |
+| Open (פתוחה) | Resolved |
+| Resolved (נפתרה) | Open, Closed |
+| Closed (סגורה) | Nothing: closing is final, so the page asks for confirmation first |
+
+Each save sends the ticket's version number. If someone else saved the ticket in the meantime, the server refuses (409), the page shows the latest version, and nothing is overwritten. Every change is recorded in the ticket's history with who made it and the old and new values.
+
+Tested on 2026-12-20. The demo tickets were set back to their seed state afterwards:
+
+| Check | Result |
+| --- | --- |
+| Whole UI in Hebrew, right to left | Login (including validation and wrong-password messages), navbar, dashboard, tickets, Users, not-found ✅ |
+| Dashboard counts vs. the database | All 7 cards matched; each card opened a list with the same count ✅ |
+| Agent: resolve, reopen, change category | Saved; history shows e.g. 'הסטטוס שונה מ"פתוחה" ל"נפתרה" · Agent' ✅ |
+| Someone else saves first, then the page saves | "מישהו אחר עדכן את הפנייה בינתיים…"; the page shows the other change; nothing overwritten ✅ |
+| Close: cancel, then confirm | Cancel keeps it resolved; confirm closes it and removes the controls ✅ |
+| Admin: resolve | Saved; history names Admin ✅ |
+| API (curl) | Open→Closed 400, any change to a closed ticket 400, stale version 409 (nothing changed), 4 simultaneous saves → 1 succeeded, unknown field 400, foreign `Origin` 403, no cookie 401 ✅ |
 
 ## Role separation check
 
@@ -226,8 +254,8 @@ Working with an AI agent still needs a person to check its output against the re
 
 ## Known issues and incomplete parts
 
-- **Tickets are read-only so far.** Login, the seed scripts, an admin-only Users page (heading only) and the ticket list and details pages work. Changing tickets (status, assignment, replies), user management, AI features, real email and the dashboard ([implementation-plan.md](implementation-plan.md)) are not built yet.
-- **Only the ticket pages are in Hebrew.** The login page, navbar labels and Users page are still in English.
+- **Tickets can only change status and category.** Login, the seed scripts, the dashboard, the ticket list and details pages, and status and category changes work. Assigning tickets, replying, user management (the Users page is a heading only), AI features and real email ([implementation-plan.md](implementation-plan.md)) are not built yet.
+- **A closed ticket can't be reopened.** That's by design: a new email about it should become a follow-up ticket, which isn't built yet.
 - **Notifier on Windows needs Git's `bin` folder in `PATH`.** The plugin's Stop hook runs through `sh`; without it, no notification appears.
 - **Notifications don't show while Windows "Do not disturb" is on.**
 - **The database passwords are for local development only.** `compose.yaml` and `server/.env.example` use `postgres` / `postgres`. Real deployments must use their own credentials.

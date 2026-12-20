@@ -1,13 +1,17 @@
+import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { Button } from '@/components/ui/button'
-import { useApi } from '@/lib/api.ts'
+import { ApiError, apiGet, apiSend, useApi } from '@/lib/api.ts'
 import {
   CATEGORY_LABELS,
   SENDER_LABELS,
+  STATUS_ACTIONS,
   actionLabel,
   errorMessage,
   formatDate,
+  type TicketCategory,
   type TicketDetail,
+  type TicketStatus,
 } from '@/lib/tickets.ts'
 import { StatusBadge } from './TicketsPage.tsx'
 
@@ -20,10 +24,10 @@ export default function TicketDetailsPage() {
   const location = useLocation()
   // The list passes its query string, so "back" restores the same filters and page.
   const listSearch = (location.state as { listSearch?: string } | null)?.listSearch ?? ''
-  const { state, reload } = useApi<{ ticket: TicketDetail }>(`/api/tickets/${encodeURIComponent(id ?? '')}`)
+  const { state, reload, setData } = useApi<{ ticket: TicketDetail }>(`/api/tickets/${encodeURIComponent(id ?? '')}`)
 
   return (
-    <main dir="rtl" lang="he" className="px-4 py-10">
+    <main className="px-4 py-10">
       <div className="mx-auto max-w-3xl">
         <Link to={`/tickets${listSearch}`} className="text-sm font-medium text-blue-700 hover:underline">
           → חזרה לרשימת הפניות
@@ -41,14 +45,14 @@ export default function TicketDetailsPage() {
             </div>
           )}
 
-          {state.kind === 'ready' && <TicketView ticket={state.data.ticket} />}
+          {state.kind === 'ready' && <TicketView ticket={state.data.ticket} onChange={(ticket) => setData({ ticket })} />}
         </div>
       </div>
     </main>
   )
 }
 
-function TicketView({ ticket }: { ticket: TicketDetail }) {
+function TicketView({ ticket, onChange }: { ticket: TicketDetail; onChange: (ticket: TicketDetail) => void }) {
   return (
     <article>
       <header>
@@ -83,6 +87,7 @@ function TicketView({ ticket }: { ticket: TicketDetail }) {
             </>
           )}
         </dl>
+        <TicketControls ticket={ticket} onChange={onChange} />
       </header>
 
       <section className="mt-8">
@@ -127,7 +132,7 @@ function TicketView({ ticket }: { ticket: TicketDetail }) {
                 <time dateTime={e.createdAt} className="text-muted-foreground">
                   {formatDate(e.createdAt)}
                 </time>
-                <span>{actionLabel(e.action)}</span>
+                <span>{actionLabel(e)}</span>
                 <span className="text-muted-foreground">
                   {e.actorType === 'SYSTEM' ? 'מערכת' : (e.actorUser?.name ?? 'משתמש שנמחק')}
                 </span>
@@ -137,5 +142,108 @@ function TicketView({ ticket }: { ticket: TicketDetail }) {
         )}
       </section>
     </article>
+  )
+}
+
+const selectClass =
+  'h-8 rounded-lg border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50'
+
+/**
+ * Status buttons (only the transitions the server allows) and the category picker.
+ * Every save sends the version this page shows. If someone else saved first, the server
+ * answers 409; we then load the latest ticket and say so, without overwriting anything.
+ */
+function TicketControls({ ticket, onChange }: { ticket: TicketDetail; onChange: (ticket: TicketDetail) => void }) {
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
+  const [confirmingClose, setConfirmingClose] = useState(false)
+  const closed = ticket.status === 'CLOSED'
+
+  async function save(change: { status?: TicketStatus; category?: TicketCategory }, okText: string) {
+    setBusy(true)
+    setNotice(null)
+    setConfirmingClose(false)
+    try {
+      const { ticket: updated } = await apiSend<{ ticket: TicketDetail }>('PATCH', `/api/tickets/${ticket.id}`, {
+        version: ticket.version,
+        ...change,
+      })
+      onChange(updated)
+      setNotice({ kind: 'ok', text: okText })
+    } catch (error) {
+      setNotice({ kind: 'error', text: errorMessage(error) })
+      if (error instanceof ApiError && error.status === 409) {
+        const fresh = await apiGet<{ ticket: TicketDetail }>(`/api/tickets/${ticket.id}`).catch(() => null)
+        if (fresh) onChange(fresh.ticket)
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section aria-label="עדכון הפנייה" className="mt-5 rounded-lg border bg-white p-4">
+      {closed ? (
+        <p className="text-sm text-muted-foreground">הפנייה סגורה. לא ניתן לשנות פנייה סגורה.</p>
+      ) : (
+        <div className="flex flex-wrap items-end gap-3">
+          {STATUS_ACTIONS[ticket.status].map((action) =>
+            action.final ? (
+              <Button key={action.to} type="button" variant="outline" disabled={busy} onClick={() => setConfirmingClose(true)}>
+                {action.label}
+              </Button>
+            ) : (
+              <Button
+                key={action.to}
+                type="button"
+                disabled={busy}
+                onClick={() => save({ status: action.to }, 'הסטטוס עודכן.')}
+              >
+                {action.label}
+              </Button>
+            ),
+          )}
+          <label className="flex flex-col gap-1 text-sm font-medium">
+            קטגוריה
+            <select
+              className={selectClass}
+              value={ticket.category}
+              disabled={busy}
+              onChange={(e) => save({ category: e.target.value as TicketCategory }, 'הקטגוריה עודכנה.')}
+            >
+              {(Object.keys(CATEGORY_LABELS) as TicketCategory[]).map((c) => (
+                <option key={c} value={c}>
+                  {CATEGORY_LABELS[c]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+
+      {confirmingClose && !closed && (
+        <div role="alertdialog" aria-label="אישור סגירה" className="mt-3 rounded-md bg-amber-50 p-3 text-sm">
+          <p>לסגור את הפנייה? סגירה היא סופית: לא ניתן לפתוח או לשנות פנייה סגורה.</p>
+          <div className="mt-2 flex gap-2">
+            <Button type="button" variant="destructive" disabled={busy} onClick={() => save({ status: 'CLOSED' }, 'הפנייה נסגרה.')}>
+              כן, לסגור
+            </Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmingClose(false)}>
+              ביטול
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {busy && <p className="mt-3 text-sm text-muted-foreground">שומר…</p>}
+      {notice && (
+        <p
+          role={notice.kind === 'error' ? 'alert' : 'status'}
+          className={`mt-3 rounded-md px-3 py-2 text-sm ${notice.kind === 'error' ? 'bg-destructive/10 text-destructive' : 'bg-green-50 text-green-800'}`}
+        >
+          {notice.text}
+        </p>
+      )}
+    </section>
   )
 }
