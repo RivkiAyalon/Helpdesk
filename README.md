@@ -96,10 +96,22 @@ Run from the project root:
 | `npm run db:down` | Stop the PostgreSQL container (data is kept) |
 | `npm run db:migrate` | Apply database migrations (and create new ones after schema changes) |
 | `npm run db:generate` | Regenerate the Prisma client |
-| `npm run db:test` | Run the Prisma test: save a sample record and read it back |
+| `npm run db:test` | Database test: create a ticket, message and audit event in one transaction, check the database rules, then roll back so no data is left |
 | `npm run db:seed-admin` | Create the admin account from `ADMIN_*` in `server/.env` (does nothing if it exists) |
 | `npm run seed:agent` | Create the demo agent from `SEED_AGENT_*` in `server/.env` (does nothing if it exists) |
 | `npm run user:create -- --email <e> --password <p> --name "<n>" [--role AGENT\|ADMIN]` | Create another login account |
+
+## Data model
+
+The schema is in `server/prisma/schema.prisma`:
+
+| Table | What it stores |
+| --- | --- |
+| Tickets | Subject, requester, status (Open, Resolved, Closed), category (default General Question), a version number for safe concurrent edits, and an optional parent ticket for follow-ups |
+| Messages | Each email in a ticket, inbound or outbound, with the email provider's message id (needed for inbound mail, so duplicate webhooks are ignored) |
+| Audit events | What happened to a ticket, when, and whether a staff user or the system did it |
+
+Tickets can't be deleted. The database refuses, so close them instead.
 
 ## Role separation check
 

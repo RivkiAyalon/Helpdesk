@@ -31,6 +31,7 @@
 
 ## Phase 4: Ticket CRUD
 
+- [x] Extend the schema: ticket version and parent ticket, message direction and provider ids, audit events; tickets can't be deleted
 - [ ] Implement create ticket API endpoint
 - [ ] Implement list tickets API endpoint (with filtering by status and category, sorting)
 - [ ] Implement get ticket API endpoint

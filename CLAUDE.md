@@ -52,7 +52,7 @@ Run from the repo root:
 | `npm run build` | Type-check and build server and client |
 | `npm run db:migrate` | Create and apply a migration after editing `schema.prisma` |
 | `npm run db:generate` | Regenerate the Prisma client |
-| `npm run db:test` | Prisma smoke test: write, read back and delete a sample ticket |
+| `npm run db:test` | Database test: creates a ticket + message + audit event in one transaction, checks atomicity and the DB rules, then rolls back (leaves no data) |
 | `npm run db:seed-admin` | Create the first admin from `ADMIN_*` vars in `server/.env` (idempotent) |
 | `npm run seed:agent` | Create the demo agent from `SEED_AGENT_*` vars in `server/.env` (idempotent: never changes an existing user's password or role) |
 | `npm run user:create -- --email <e> --password <p> --name "<n>" [--role AGENT|ADMIN]` | Create a login account (stopgap until the Phase 3 user API) |
@@ -61,6 +61,8 @@ Run from the repo root:
 ## Conventions and gotchas
 
 - Prisma 7: `prisma migrate dev` does **not** regenerate the client. Run `npm run db:generate` after schema changes.
+- Migrations must never reset the dev database. `migrate dev` refuses to run non-interactively (e.g. from Claude Code) when it has a data warning. Instead: `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script > prisma/migrations/<timestamp>_<name>/migration.sql`, review and hand-edit it (use `RENAME COLUMN` rather than drop + add), then `npx prisma migrate deploy` and `npm run db:generate`. Running the same diff again should print "empty migration" (no drift).
+- Prisma can't express CHECK constraints or triggers, so they live only in migration SQL (see Data model). Prisma ignores them in diffs, so they don't cause drift, but don't remove them when editing a migration.
 - Server is ESM with `module: NodeNext`: relative imports need the `.js` extension (`./db.js`).
 - Import the Prisma client from `./generated/prisma/client.js`, via the shared `prisma` export in `src/db.ts`.
 - Enum values in the schema are UPPER_SNAKE (`OPEN`, `REFUND_REQUEST`, `ADMIN`).
@@ -68,6 +70,22 @@ Run from the repo root:
 - Tailwind CSS v4: no `tailwind.config.js`; configured via `@tailwindcss/vite` and `@import "tailwindcss"` in `src/index.css`.
 - Forms use React Hook Form with Zod: define a `z.object` schema, `useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) })`, `noValidate` on the `<form>`, and server errors via `setError('root.server', …)`. See `LoginPage.tsx`.
 - Never commit `.env` files. Add new variables to `server/.env.example`.
+
+## Data model
+
+Schema in `server/prisma/schema.prisma`; values come from `project-scope.md`.
+
+- **Ticket**: `subject`, `requesterEmail`, `requesterName?`, `status` (`OPEN`/`RESOLVED`/`CLOSED`, default `OPEN`), `category` (`GENERAL_QUESTION`/`TECHNICAL_QUESTION`/`REFUND_REQUEST`, default `GENERAL_QUESTION`), `aiSummary?`, `assignedToId?`, `version` (starts at 1), `parentTicketId?` (self relation `parentTicket` / `followUps` for follow-ups), `createdAt`, `updatedAt`.
+- **Message**: `ticketId`, `direction` (`INBOUND`/`OUTBOUND`), `sender` (`CUSTOMER`/`AGENT`/`AI`), `authorId?` (agent), `body`, `provider?` + `externalMessageId?` (unique together), `createdAt`.
+- **AuditEvent**: `action` (string, e.g. `TICKET_CREATED`), `ticketId`, `actorType` (`USER`/`SYSTEM`), `actorUserId?`, `createdAt`. Append-only: never update or delete rows.
+
+Rules enforced by the database (migration `20261220160000_tickets_messages_audit`):
+- **Tickets are never deleted.** A trigger rejects `DELETE` on `tickets`, and messages and audit events reference tickets with `ON DELETE RESTRICT`. Close tickets instead. Tests must clean up by rolling back a transaction (see `src/scripts/prisma-test.ts`).
+- **Inbound messages need `provider` and `externalMessageId`** (CHECK). Outbound messages leave them null until sent, then set them. The unique index ignores NULLs, so pending messages don't collide. Use the pair to ignore duplicate webhooks.
+- **SYSTEM audit events have no `actorUserId`** (CHECK). USER events point at a staff user. If that user is deleted, `actorUserId` becomes null.
+- A ticket can't be its own parent (CHECK), and `version >= 1`.
+- Write a ticket and its first message and audit event together: nested `create` or `prisma.$transaction`.
+- **Optimistic locking**: update with `where: { id, version }` and `data: { ..., version: { increment: 1 } }`. If no row matches (Prisma error P2025), someone else changed the ticket first.
 
 ## Authentication
 
