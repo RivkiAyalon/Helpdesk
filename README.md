@@ -210,6 +210,28 @@ Reply editor checked in Chrome on 2026-12-20 (test stack, test agent):
 | Network failure, or a lost response, during approval | Clear message; text kept; the retry uses the same action id (201, or 200 replayed); one outbox item ✅ |
 | Closed ticket | No editor: "הפנייה סגורה, ולכן אי אפשר להשיב עליה." ✅ |
 
+### AI assistant (mock)
+
+Each ticket page has an **עוזר אוטומטי** (automatic assistant) panel, and the reply editor has two AI buttons:
+- **הצעת קטגוריה** (suggest a category) suggests one of the three categories with a reason. The ticket changes only if the agent clicks **אישור** (approve). The change is recorded in the history as "לפי הצעת העוזר האוטומטי, באישור הנציג" (suggested by the assistant, approved by the agent).
+- **סיכום הפנייה** (summarize) shows the problem, what has been done and what information is missing. Each point links to the messages it is based on.
+- **הצעת תשובה** (suggest a reply) and **ליטוש הטקסט** (polish the text) offer text that the agent can copy into the editor. It goes in as an unsaved draft; the agent still saves, previews and approves.
+
+With `AI_MODE=mock`, the only mode, no AI model is used: outputs are fixed and rule-based, and marked **AI · דמה** (mock). Inputs are limited, calls time out after `AI_TIMEOUT_MS` (10 s), and outputs are checked before they are shown. If the assistant fails or is off, a message says so and everything else keeps working by hand.
+
+`server/tests/ai.test.ts` (18 tests, test database) covers:
+- the fixed outputs for each category, the summary with real message ids, suggest reply and polish;
+- input limits, and seven kinds of invalid output;
+- timeout, provider error and AI off, each followed by manual work that still succeeds;
+- approval of a suggested category with its audit event, stale or invalid approvals, and access rules.
+
+Checked in Chrome on the test stack:
+- a suggestion with its reason and the mock badge that changed nothing until approved;
+- approval changing the category, with an "AI-suggested" history line;
+- a summary whose citations link to the message;
+- suggest and polish going into the editor only as unsaved text;
+- AI errors shown inline while a manual save still worked.
+
 ### Sending: the outbox worker
 
 `npm run worker` is a separate process that sends outbox items. With `MAIL_MODE=mock`, the only mode, it sends **no email**: a mock provider returns a fake id, which is saved on the message once the mock confirms. An item is marked as being sent *before* the provider is called, so after a crash nothing is sent again on its own. Such an item becomes "unknown" and waits for an admin.

@@ -4,6 +4,8 @@ import { useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
+import { AIBadge } from '@/components/AIBits.tsx'
+import { aiErrorMessage, type AIText } from '@/lib/ai.ts'
 import { ApiError, apiGet, apiSend, useApi } from '@/lib/api.ts'
 
 const MAX_LENGTH = 20_000
@@ -149,6 +151,34 @@ function DraftForm({
   }
 
   const text = useWatch({ control: form.control, name: 'body' }) ?? ''
+  // AI help: a suggested or polished text, shown until the agent uses or dismisses it.
+  const [aiText, setAiText] = useState<(AIText & { kind: 'suggest' | 'polish' }) | null>(null)
+  const [aiBusy, setAiBusy] = useState<null | 'suggest' | 'polish'>(null)
+  const [aiError, setAiError] = useState<string | null>(null)
+
+  async function askAI(kind: 'suggest' | 'polish') {
+    setAiBusy(kind)
+    setAiError(null)
+    try {
+      const result =
+        kind === 'suggest'
+          ? await apiSend<AIText>('POST', `/api/tickets/${ticketId}/ai/suggest-reply`, {})
+          : await apiSend<AIText>('POST', `/api/tickets/${ticketId}/ai/polish`, { draft: text })
+      setAiText({ ...result, kind })
+    } catch (e) {
+      setAiError(aiErrorMessage(e)) // the editor and its text are untouched
+    } finally {
+      setAiBusy(null)
+    }
+  }
+
+  /** Puts the AI text in the editor as an unsaved change: the agent still saves, previews and approves. */
+  function applyAIText() {
+    if (!aiText) return
+    form.setValue('body', aiText.body, { shouldDirty: true, shouldValidate: true })
+    setPreview(null)
+    setAiText(null)
+  }
   const dirty = text !== (saved?.body ?? '')
   const canPreview = saved !== null && !dirty && busy === null
   const canApprove = preview !== null && saved !== null && !dirty && preview.body === saved.body && busy === null
@@ -273,6 +303,41 @@ function DraftForm({
         </Button>
       </div>
       {saved && dirty && <p className="text-xs text-muted-foreground">שמרו את השינויים כדי לראות תצוגה מקדימה ולאשר.</p>}
+
+      <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-violet-200 p-2">
+        <span className="text-xs text-muted-foreground">עוזר אוטומטי:</span>
+        <Button type="button" size="sm" variant="ghost" disabled={aiBusy !== null} onClick={() => askAI('suggest')}>
+          {aiBusy === 'suggest' ? 'מנסח…' : 'הצעת תשובה'}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" disabled={aiBusy !== null || !text.trim()} onClick={() => askAI('polish')}>
+          {aiBusy === 'polish' ? 'מלטש…' : 'ליטוש הטקסט'}
+        </Button>
+      </div>
+      {aiText && (
+        <div aria-label={aiText.kind === 'suggest' ? 'הצעת תשובה' : 'טקסט מלוטש'} className="rounded-md bg-violet-50/50 p-3 text-sm ring-1 ring-violet-200">
+          <p className="flex items-center gap-2 font-medium">
+            <AIBadge mock={aiText.mock} />
+            {aiText.kind === 'suggest' ? 'הצעת תשובה' : 'הטקסט שלך אחרי ליטוש'}
+          </p>
+          <p dir="auto" className="mt-2 text-start break-words whitespace-pre-wrap">
+            {aiText.body}
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Button type="button" size="sm" onClick={applyAIText}>
+              {text.trim() ? 'החלפת הטקסט בעורך' : 'העתקה לעורך'}
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => setAiText(null)}>
+              ביטול
+            </Button>
+            <span className="text-xs text-muted-foreground">הטקסט ייכנס לעורך כשינוי שלא נשמר; בדקו, שמרו ואשרו כרגיל.</span>
+          </div>
+        </div>
+      )}
+      {aiError && (
+        <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {aiError}
+        </p>
+      )}
 
       {preview && !dirty && (
         <div aria-label="תצוגה מקדימה" className="rounded-lg border bg-slate-50 p-4 text-sm">

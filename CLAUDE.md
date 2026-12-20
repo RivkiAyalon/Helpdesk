@@ -31,6 +31,8 @@ npm workspaces monorepo:
 │   ├── src/routes/users.ts  /api/users: list, create agent, edit, delete (requireAuth + requireAdmin)
 │   ├── src/routes/drafts.ts /api/tickets/:ticketId/drafts: draft replies, preview, idempotent approve (requireAuth)
 │   ├── src/routes/outbox.ts /api/outbox: admin list of FAILED/UNKNOWN sends, retry, mark-sent
+│   ├── src/routes/ai.ts     /api/tickets/:ticketId/ai: classify, summarize, suggest-reply, polish (suggestions only)
+│   ├── src/ai/              provider.ts (AIProvider + mock), service.ts (limits, timeout, output validation)
 │   ├── src/worker.ts        Outbox worker entry (npm run worker); logic in src/outbox/worker.ts, providers in src/mail/provider.ts
 │   ├── src/middleware/auth.ts requireAuth, requireAdmin, requireTrustedOrigin
 │   ├── src/db.ts            Shared PrismaClient (PrismaPg driver adapter)
@@ -166,6 +168,20 @@ Rules enforced by the database (migration `20261220160000_tickets_messages_audit
   - On any failure the agent's text stays in the editor, with a Hebrew message per `code`. `STALE_VERSION` keeps the text and takes the newer version, so the next save is deliberate. `DRAFT_CHANGED` closes the preview and shows the current draft.
   - After approval the form resets itself (`startOver`), not by relying on a remount: a draft created on the page keeps the same form instance.
 - The ticket API returns `messages[].outboxItem.status`. The page shows it as "בתור לשליחה" (PENDING/SENDING), "נשלחה", "השליחה נכשלה" or "לא ידוע אם נשלחה" (`REPLY_STATUS` in `lib/tickets.ts`), and re-fetches every 4 s while a reply is queued.
+
+**AI suggestions** (`src/ai/`, routes `src/routes/ai.ts`, UI `client/src/components/AIPanel.tsx` + the editor)
+- `AIProvider` has `classify`, `summarize`, `suggestReply` and `polishDraft`. `AI_MODE=mock` is the only mode: fixed, rule-based Hebrew output (refund words → REFUND_REQUEST, technical words → TECHNICAL_QUESTION, else GENERAL_QUESTION; template replies; whitespace tidy plus greeting and sign-off). Any other or no `AI_MODE` turns AI **off** (503 `AI_DISABLED`); the server still starts.
+- Routes (`POST /api/tickets/:ticketId/ai/{classify,summarize,suggest-reply,polish}`, `requireAuth`, trusted Origin) **only return suggestions and never write**. Responses include `provider` and `mock`; the UI shows an "AI · דמה" badge when `mock` is true.
+- `src/ai/service.ts` guards every call:
+  - **input limit:** newest 20 messages, 2,000 characters each, 12,000 total; drafts to polish at most 20,000;
+  - **timeout:** `AI_TIMEOUT_MS` (default 10 s) → 504 `AI_TIMEOUT`; a thrown error → 502 `AI_UNAVAILABLE`;
+  - **output validation** → 502 `AI_INVALID_OUTPUT`: the category must be one of the three, texts non-empty and bounded, and every cited `messageIds` entry must exist in the input (no invented citations).
+  Tests swap providers with `configureAIForTests` and always reset it.
+- **AI failures never block manual work:** nothing is written, and the UI shows the error inline ("…אפשר להמשיך לעבוד ידנית") without touching the editor or the ticket.
+- **A category change needs the agent:** the classify result is only shown. "אישור" sends the normal `PATCH /api/tickets/:id { version, category, categorySource: "AI_SUGGESTION", aiReason }`, so there's the usual 409 on a stale version, and `CATEGORY_CHANGED` audit details include `source` and `aiReason`. `categorySource` is only accepted with `category`.
+- Summary = `problem`, `actionsTaken[]` and `missingInfo[]`, each `{ text, messageIds }`. The UI links the ids to `#message-<id>`.
+- In the editor, suggested and polished text is shown first; "העתקה לעורך" / "החלפת הטקסט בעורך" puts it in as an **unsaved** change. AI never saves, previews or approves.
+- Tests: `server/tests/ai.test.ts`.
 
 **Outbox worker** (`npm run worker`; runbook: `docs/outbox-recovery.md`)
 - A separate process. `MAIL_MODE` must be `mock`, which returns a fake provider id and sends nothing; anything else and the worker refuses to start. Providers implement `MailProvider` (`src/mail/provider.ts`) and get the outbox `actionId` as idempotency key.

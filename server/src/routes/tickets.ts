@@ -223,13 +223,16 @@ ticketsRouter.patch("/:id", async (req, res) => {
     res.status(400).json({ error: "Send a JSON object." });
     return;
   }
-  const { version, status, category, ...extra } = body as Record<string, unknown>;
+  const { version, status, category, categorySource, aiReason, ...extra } = body as Record<string, unknown>;
   const problems: string[] = [];
   if (Object.keys(extra).length > 0) problems.push(`Unknown field(s): ${Object.keys(extra).join(", ")}.`);
   if (!Number.isInteger(version) || (version as number) < 1) problems.push('"version" must be a whole number of at least 1.');
   if (status !== undefined && !STATUSES.includes(status as TicketStatus)) problems.push(`"status" must be one of ${STATUSES.join(", ")}.`);
   if (category !== undefined && !CATEGORIES.includes(category as TicketCategory)) problems.push(`"category" must be one of ${CATEGORIES.join(", ")}.`);
   if (status === undefined && category === undefined) problems.push('Send "status" and/or "category".');
+  // An agent approving an AI category suggestion says so; the audit event records it.
+  if (categorySource !== undefined && (categorySource !== "AI_SUGGESTION" || category === undefined)) problems.push('"categorySource" can only be "AI_SUGGESTION", together with "category".');
+  if (aiReason !== undefined && (categorySource !== "AI_SUGGESTION" || typeof aiReason !== "string" || aiReason.length > 500)) problems.push('"aiReason" must be text up to 500 characters, with categorySource "AI_SUGGESTION".');
   if (problems.length > 0) {
     res.status(400).json({ error: problems.join(" ") });
     return;
@@ -262,7 +265,10 @@ ticketsRouter.patch("/:id", async (req, res) => {
 
       const events: Prisma.AuditEventCreateManyInput[] = [];
       if (newStatus) events.push({ ticketId: id, action: "STATUS_CHANGED", details: { from: current.status, to: newStatus }, actorType: "USER", actorUserId });
-      if (newCategory) events.push({ ticketId: id, action: "CATEGORY_CHANGED", details: { from: current.category, to: newCategory }, actorType: "USER", actorUserId });
+      if (newCategory) {
+        const viaAI = categorySource === "AI_SUGGESTION" ? { source: "AI_SUGGESTION", ...(typeof aiReason === "string" && { aiReason }) } : {};
+        events.push({ ticketId: id, action: "CATEGORY_CHANGED", details: { from: current.category, to: newCategory, ...viaAI }, actorType: "USER", actorUserId });
+      }
       await tx.auditEvent.createMany({ data: events });
     });
   } catch (error) {

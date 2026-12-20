@@ -42,12 +42,13 @@
 
 ## Phase 5: AI Features
 
+- [x] AI provider interface with `AI_MODE=mock` (fixed outputs, input limits, timeout, output validation)
 - [ ] Set up Claude API integration
-- [ ] Implement auto-classification endpoint (categorize incoming tickets)
-- [ ] Implement AI summary endpoint (generate ticket summary)
-- [ ] Implement AI suggested reply endpoint
+- [x] Implement auto-classification endpoint (categorize incoming tickets): a suggestion the agent approves; not automatic yet
+- [x] Implement AI summary endpoint (generate ticket summary): problem, actions taken, missing info, with message citations
+- [x] Implement AI suggested reply endpoint (plus polishing the agent's draft)
 - [ ] Build knowledge base structure and seed with initial content
-- [ ] Integrate AI features into ticket detail page UI
+- [x] Integrate AI features into ticket detail page UI
 
 ## Phase 6: Email Integration
 

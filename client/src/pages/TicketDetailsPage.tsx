@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
+import AIPanel from '@/components/AIPanel.tsx'
 import ReplyComposer from '@/components/ReplyComposer.tsx'
 import { Button } from '@/components/ui/button'
 import { ApiError, apiGet, apiSend, useApi } from '@/lib/api.ts'
@@ -131,6 +132,7 @@ function TicketView({ ticket, onChange, onRefresh }: { ticket: TicketDetail; onC
             {ticket.messages.map((m) => (
               <li
                 key={m.id}
+                id={`message-${m.id}`}
                 className={`rounded-lg border p-4 ${m.direction === 'INBOUND' ? 'bg-white' : 'bg-blue-50/50'}`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
@@ -165,6 +167,8 @@ function TicketView({ ticket, onChange, onRefresh }: { ticket: TicketDetail; onC
           </ol>
         )}
       </section>
+
+      <AIPanel ticket={ticket} onChange={onChange} />
 
       <ReplyComposer ticketId={ticket.id} closed={ticket.status === 'CLOSED'} onSent={onRefresh} />
 

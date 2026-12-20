@@ -5,6 +5,7 @@ import { toNodeHandler } from "better-auth/node";
 import { auth } from "./auth.js";
 import { prisma } from "./db.js";
 import { requireAuth, requireTrustedOrigin } from "./middleware/auth.js";
+import { aiRouter } from "./routes/ai.js";
 import { draftsRouter } from "./routes/drafts.js";
 import { outboxRouter } from "./routes/outbox.js";
 import { ticketsRouter } from "./routes/tickets.js";
@@ -30,6 +31,7 @@ app.get("/api/me", requireAuth, (req, res) => {
 app.use("/api/users", usersRouter); // admins only
 app.use("/api/outbox", outboxRouter); // admins only: failed / unknown sends and recovery
 app.use("/api/tickets/:ticketId/drafts", draftsRouter); // draft replies and approval
+app.use("/api/tickets/:ticketId/ai", aiRouter); // AI suggestions (never change data)
 app.use("/api/tickets", ticketsRouter);
 
 app.get("/api/health", async (_req, res) => {

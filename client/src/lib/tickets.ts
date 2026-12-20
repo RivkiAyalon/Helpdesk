@@ -54,7 +54,7 @@ export type TicketDetail = TicketSummary & {
   auditEvents: {
     id: number
     action: string
-    details: { from?: string; to?: string; followUpOf?: number; providerMessageId?: string; error?: string } | null
+    details: { from?: string; to?: string; followUpOf?: number; providerMessageId?: string; error?: string; source?: string } | null
     actorType: 'USER' | 'SYSTEM'
     createdAt: string
     actorUser: UserRef | null
@@ -126,7 +126,7 @@ export function actionLabel(event: Pick<TicketDetail['auditEvents'][number], 'ac
     case 'STATUS_CHANGED':
       return `הסטטוס שונה מ"${label(STATUS_LABELS, from)}" ל"${label(STATUS_LABELS, to)}"`
     case 'CATEGORY_CHANGED':
-      return `הקטגוריה שונתה מ"${label(CATEGORY_LABELS, from)}" ל"${label(CATEGORY_LABELS, to)}"`
+      return `הקטגוריה שונתה מ"${label(CATEGORY_LABELS, from)}" ל"${label(CATEGORY_LABELS, to)}"${event.details?.source === 'AI_SUGGESTION' ? ' (לפי הצעת העוזר האוטומטי, באישור הנציג)' : ''}`
     default:
       return event.action
   }
