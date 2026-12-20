@@ -13,6 +13,8 @@
     "build": "npm run build -w server && npm run build -w client",
     "test": "npm test -w server",
     "test:setup": "npm run test:setup -w server",
+    "test:e2e": "node e2e/check-ports.ts && playwright test -c e2e",
+    "test:e2e:report": "playwright show-report e2e/playwright-report",
     "db:generate": "npm run db:generate -w server",
     "db:migrate": "npm run db:migrate -w server",
     "db:up": "docker compose up -d",
@@ -25,6 +27,7 @@
     "user:create": "npm run user:create -w server --"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "concurrently": "^10.0.7"
   }
 }

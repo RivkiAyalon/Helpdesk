@@ -53,6 +53,7 @@ npm workspaces monorepo:
 │   ├── prisma.config.ts     Prisma 7 config: schema path, DATABASE_URL
 │   ├── .env                 Local dev secrets (gitignored); copy from .env.example
 │   └── .env.test            Local test settings (gitignored); copy from .env.test.example
+├── e2e/                     Playwright browser test (own package.json with type: module; not a workspace): playwright.config.ts, test-env.ts, check-ports.ts, tests/full-flow.spec.ts; see docs/e2e.md
 ├── compose.yaml             PostgreSQL 17 for local development
 └── package.json             Workspace root scripts
 ```
@@ -82,6 +83,7 @@ Run from the repo root:
 | `npm run test:setup` | Create `helpdesk_test` if missing, apply migrations, add seed users and demo tickets (test DB only; refuses the dev DB; never resets) |
 | `npm test` | Run the Vitest + Supertest integration tests against the test database |
 | `npm run dev:test` | Run server and client against the test database on the test ports (3100 / 5273) |
+| `npm run test:e2e` | Playwright browser test of the full flow: checks that 3100 / 5273 / 3200 are free, starts its own test server, client and worker, uses installed Chrome; HTML report in `e2e/playwright-report`, trace and screenshot on failure in `e2e/test-results` (`test:e2e:report` opens it) |
 | `npm run worker [-- --once]` | Outbox worker (separate process) on the dev database; `MAIL_MODE=mock` only, which sends nothing. `worker:test` uses the test database (health on `WORKER_PORT` 3200) |
 
 ## Conventions and gotchas
@@ -102,12 +104,13 @@ Run from the repo root:
 
 ## Tests and the test database
 
-- **The test database is `helpdesk_test`**, on the same local PostgreSQL. It's configured in `server/.env.test` (copied from `.env.test.example`). Test ports: server **3100**, client **5273**, worker **3200** (reserved), with `API_URL` = the test server and `CLIENT_ORIGIN` = the test client.
+- **The test database is `helpdesk_test`**, on the same local PostgreSQL. It's configured in `server/.env.test` (copied from `.env.test.example`). Test ports: server **3100**, client **5273**, worker **3200** (health check), with `API_URL` = the test server and `CLIENT_ORIGIN` = the test client.
 - **Test mode** is on when `HELPDESK_ENV=test` (in `.env.test`, loaded with `tsx --env-file=.env.test`) or under Vitest. Then `src/env.ts` loads only `.env.test` and calls `assertSafeTestDatabase`: it **stops the process** unless the database name ends in `_test` and differs from `DATABASE_URL` in `server/.env`. Don't bypass or weaken this check.
 - `npm run test:setup` (`src/scripts/test-setup.ts`) creates the database through the `postgres` maintenance database, runs `prisma migrate deploy` with the test URL, then adds the `.env.test` seed users and `seedDemoData` (missing rows only). It never resets or truncates, not even the test database.
 - `npm test` runs `vitest run` in `server/`. Tests live in `server/tests/*.test.ts`, import `app` from `src/app.ts` and drive it with Supertest. Send `Origin: process.env.CLIENT_ORIGIN` on sign-in and other writes, and use `request.agent(app)` to keep the session cookie. Test files run one at a time (shared database).
 - `tests/authz.test.ts` holds the negative authorization tests (401 / 403 / forged role / bad session / Origin / sign-up / deleted user). Add a case there for every new route or role rule. The audit behind them is in `docs/permissions-audit.md`.
 - **The dev database is never used by tests and never reset or cleaned.** Tests that change data should create their own rows (unique emails or subjects) or use a rolled-back transaction, and should sign out the sessions they create.
+- **Browser test** (`docs/e2e.md`): reads only `server/.env.test` (`e2e/test-env.ts` refuses dev database or ports, needs mock mail and AI). It never reuses running services, and fails if a test port is busy. Email goes in through `server/src/scripts/e2e-inbox.ts` (test mode only). Each run uses its own copy of course-login-001 (message id with a run suffix), because tickets can't be deleted; a run adds 2 tickets to `helpdesk_test`. Locate elements by role, label and Hebrew text or `data-reply-status` / `data-kb-sources`; when UI text changes, update the spec.
 - `npm run db:test` is older: it runs against the **dev** database, but only inside rolled-back transactions.
 - **Never delete audit events, and never reset or restore dev data with SQL** (no UPDATE/DELETE to undo test changes). Test changes the app can undo through its own API or UI (e.g. create a test agent, then delete it with `DELETE /api/users/:id`). Test anything irreversible (closing a ticket, an assigned ticket blocking a deletion) inside a transaction that is rolled back, as `src/scripts/prisma-test.ts` does. If a test would leave permanent changes, ask first. Read-only SQL is fine.
 

@@ -38,3 +38,7 @@ Thumbs.db
 /captures/
 .externalNativeBuild/
 .cxx/
+
+# ── Playwright browser test output ──────────────────────────
+e2e/test-results/
+e2e/playwright-report/

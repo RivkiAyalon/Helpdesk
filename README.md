@@ -102,6 +102,16 @@ npm run test:setup
 npm test
 ```
 
+**Browser test (Playwright):** `npm run test:e2e` starts its own test server, client and worker (ports 3100 / 5273 / 3200) and runs the whole flow in Chrome:
+- ingest course-login-001 (twice; the second adds nothing);
+- the agent approves the AI category, sees the summary and a reply citing KB-LOGIN-01, then edits and approves it;
+- the worker sends it once (mock);
+- the ticket is resolved, closed and refreshed;
+- a customer reply opens a linked follow-up;
+- the admin sees the users page and the agent doesn't.
+
+It stops with a clear message if a test port is busy and never uses the dev services. It writes an HTML report, plus a trace and screenshot on failure. Details: **[docs/e2e.md](docs/e2e.md)**.
+
 Optional: `npm run dev:test` starts the app against the test database at http://localhost:5273 (API on port 3100). Sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `server/.env.test`.
 
 | | Dev | Test |
@@ -109,7 +119,7 @@ Optional: `npm run dev:test` starts the app against the test database at http://
 | Database | `helpdesk` | `helpdesk_test` |
 | Server (API) | 3000 | 3100 |
 | Client | 5173 | 5273 |
-| Worker (not built yet) | — | 3200 (reserved) |
+| Worker | — (no port) | 3200 (health check) |
 | Settings | `server/.env` | `server/.env.test` |
 
 **Safety check:** in test mode, the app refuses to start unless the database name ends in `_test` and differs from the dev database in `server/.env`. Pointing `.env.test` at `helpdesk` makes `test:setup` and `npm test` stop before connecting.
@@ -140,6 +150,7 @@ Run from the project root:
 | `npm run db:generate` | Regenerate the Prisma client |
 | `npm run test:setup` | Prepare the test database `helpdesk_test` (create, migrate, add seed users and demo tickets; never resets) |
 | `npm test` | Run the integration tests against the test database |
+| `npm run test:e2e` | Run the Playwright browser test on the test database and test services (3100 / 5273 / 3200); `npm run test:e2e:report` opens its HTML report |
 | `npm run dev:test` | Run the app against the test database (ports 3100 / 5273) |
 | `npm run worker` | Run the outbox worker, which sends approved replies (`MAIL_MODE=mock`: no real email). `-- --once` sends what is due and exits |
 | `npm run db:test` | Older database check on the dev database: creates rows in transactions that are rolled back, so no data is left |

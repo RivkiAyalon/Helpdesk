@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Playwright browser test (run from the repo root: npm run test:e2e). Not a workspace."
+}
