@@ -14,9 +14,11 @@
     "db:studio": "prisma studio",
     "db:test": "tsx src/scripts/prisma-test.ts",
     "db:seed-admin": "tsx src/scripts/seed-admin.ts",
+    "seed:agent": "tsx src/scripts/seed-agent.ts",
     "user:create": "tsx src/scripts/create-user.ts"
   },
   "dependencies": {
+    "@better-auth/core": "^1.7.29",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "better-auth": "^1.7.29",

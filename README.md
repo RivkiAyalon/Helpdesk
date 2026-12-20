@@ -44,7 +44,13 @@ npm run db:up
 
 # 4. Create the database tables
 npm run db:migrate
+
+# 5. Create the login accounts (safe to run again: existing users are never changed)
+npm run db:seed-admin   # admin from ADMIN_* in server/.env
+npm run seed:agent      # demo agent from SEED_AGENT_* in server/.env
 ```
+
+There is no public sign-up. Accounts are created only by these scripts (and later by admins in the app).
 
 ## Running the app
 
@@ -61,6 +67,17 @@ This starts the server and the client together.
 | Health check | http://localhost:3000/api/health |
 
 The client forwards `/api` requests to the server, so http://localhost:5173/api/health works too.
+
+### Logging in
+
+Open http://localhost:5173/login and sign in with an account from `server/.env`:
+
+| Account | Email | Password | Role |
+| --- | --- | --- | --- |
+| Admin | `ADMIN_EMAIL` | `ADMIN_PASSWORD` | Admin: also sees the Users page |
+| Demo agent | `SEED_AGENT_EMAIL` | `SEED_AGENT_PASSWORD` | Agent |
+
+`.env.example` uses `admin@example.com` and `agent@example.com`. Choose your own passwords in `server/.env` before seeding.
 
 The welcome screen calls `GET /api/health` and shows the server's response:
 
@@ -80,6 +97,9 @@ Run from the project root:
 | `npm run db:migrate` | Apply database migrations (and create new ones after schema changes) |
 | `npm run db:generate` | Regenerate the Prisma client |
 | `npm run db:test` | Run the Prisma test: save a sample record and read it back |
+| `npm run db:seed-admin` | Create the admin account from `ADMIN_*` in `server/.env` (does nothing if it exists) |
+| `npm run seed:agent` | Create the demo agent from `SEED_AGENT_*` in `server/.env` (does nothing if it exists) |
+| `npm run user:create -- --email <e> --password <p> --name "<n>" [--role AGENT\|ADMIN]` | Create another login account |
 
 ## Notifier
 
@@ -127,8 +147,8 @@ Working with an AI agent still needs a person to check its output against the re
 
 ## Known issues and incomplete parts
 
-- **Only Phase 1 is built.** Login, user management, tickets, AI features, email and the dashboard (Phases 2–8 in [implementation-plan.md](implementation-plan.md)) are not built yet. The database tables for them exist, but there are no API endpoints or pages for them.
-- **No admin account yet.** The admin user that "comes with the system" will be created by a setup script in Phase 2.
+- **Only login is built so far.** Email/password login, sign-out, the seed scripts and an admin-only Users page (heading only) work. User management, tickets, AI features, email and the dashboard ([implementation-plan.md](implementation-plan.md)) are not built yet.
+- **API routes are not protected yet.** Pages check the user's role in the browser, but there is no server-side auth middleware, and `/` doesn't redirect signed-out users.
 - **Notifier on Windows needs Git's `bin` folder in `PATH`.** The plugin's Stop hook runs through `sh`; without it, no notification appears.
 - **Notifications don't show while Windows "Do not disturb" is on.**
 - **The database passwords are for local development only.** `compose.yaml` and `server/.env.example` use `postgres` / `postgres`. Real deployments must use their own credentials.

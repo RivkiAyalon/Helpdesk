@@ -4,7 +4,8 @@ import { prisma } from "./db.js";
 
 // Reads BETTER_AUTH_SECRET and BETTER_AUTH_URL from the environment.
 export const auth = betterAuth({
-  database: prismaAdapter(prisma, { provider: "postgresql" }),
+  // transaction: true makes multi-step writes (e.g. user + credential account) atomic.
+  database: prismaAdapter(prisma, { provider: "postgresql", transaction: true }),
   emailAndPassword: {
     enabled: true,
     // Admins create agents (project-scope.md); no public registration.

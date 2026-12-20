@@ -26,7 +26,7 @@ npm workspaces monorepo:
 │   ├── src/db.ts            Shared PrismaClient (PrismaPg driver adapter)
 │   ├── src/auth.ts          Better Auth config (email/password, optional Google, roles, DB sessions)
 │   ├── src/users.ts         createUserWithPassword: the only way accounts are created
-│   ├── src/scripts/         One-off scripts (prisma-test.ts, seed-admin.ts, create-user.ts)
+│   ├── src/scripts/         One-off scripts (prisma-test.ts, seed-admin.ts, seed-agent.ts, create-user.ts)
 │   ├── src/generated/prisma Generated Prisma client (gitignored, do not edit)
 │   ├── prisma/schema.prisma Database schema
 │   ├── prisma/migrations/   SQL migrations (committed)
@@ -53,6 +53,7 @@ Run from the repo root:
 | `npm run db:generate` | Regenerate the Prisma client |
 | `npm run db:test` | Prisma smoke test: write, read back and delete a sample ticket |
 | `npm run db:seed-admin` | Create the first admin from `ADMIN_*` vars in `server/.env` (idempotent) |
+| `npm run seed:agent` | Create the demo agent from `SEED_AGENT_*` vars in `server/.env` (idempotent: never changes an existing user's password or role) |
 | `npm run user:create -- --email <e> --password <p> --name "<n>" [--role AGENT|ADMIN]` | Create a login account (stopgap until the Phase 3 user API) |
 | `npm run typecheck -w server` | Type-check the server |
 
@@ -77,7 +78,8 @@ Better Auth with database sessions (session cookie, rows in `Session`). Config i
 - Not built yet: there is **no** auth middleware, so every non-auth `/api` route is public until the Phase 2 middleware task is done. Return 401 for no session and 403 for the wrong role.
 
 **Users and roles**
-- No public sign-up (`disableSignUp: true`). Every account is created server-side with `createUserWithPassword` in `src/users.ts` (used by `db:seed-admin`, `user:create`, and the future user API). It sets `emailVerified: true`, which Google auto-linking relies on.
+- No public sign-up (`disableSignUp: true`; `POST /api/auth/sign-up/email` returns 400). Every account is created server-side with `createUserWithPassword` in `src/users.ts` (used by `db:seed-admin`, `seed:agent`, `user:create`, and the future user API). It sets `emailVerified: true`, which Google auto-linking relies on.
+- `createUserWithPassword` writes the user and its credential account in **one transaction** via `runWithTransaction` from `@better-auth/core/context` (an explicit server dependency; keep its version equal to `better-auth`). This only rolls back because the Prisma adapter has `transaction: true` in `auth.ts`; without it writes apply one by one. If the email exists it throws `UserExistsError` and changes nothing; seed scripts catch that to stay idempotent.
 - Roles are `ADMIN` and `AGENT` (`User.role`, default `AGENT`), declared as a Better Auth `additionalFields` entry with `input: false`, so clients can never set their own role. Read it server-side from `session.user.role`. Role-based access control is not built yet.
 - Better Auth owns the `User`, `Session`, `Account`, `Verification` models: keep their field names. Passwords live in `Account.password` (providerId `credential`), not on `User`.
 
@@ -87,7 +89,7 @@ Better Auth with database sessions (session cookie, rows in `Session`). Config i
 **Environment (`server/.env`)**
 - `BETTER_AUTH_SECRET` (32+ random characters) and `BETTER_AUTH_URL` (the server URL, `http://localhost:3000`).
 - `CLIENT_ORIGIN` (`http://localhost:5173`) becomes `trustedOrigins`. If it is missing or wrong, sign-in requests from the browser are rejected (403).
-- `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` for `npm run db:seed-admin`; `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` optional.
+- `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` for `npm run db:seed-admin`; `SEED_AGENT_EMAIL` / `SEED_AGENT_PASSWORD` / `SEED_AGENT_NAME` for `npm run seed:agent`; `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` optional.
 
 **Client**
 - `createAuthClient()` has no `baseURL` on purpose: Vite proxies `/api` to the server, so auth calls are same-origin and the cookie is first-party. Keep it that way in production (serve the API and client from one origin).
