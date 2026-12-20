@@ -4,6 +4,7 @@ import { toNodeHandler } from "better-auth/node";
 import { auth } from "./auth.js";
 import { prisma } from "./db.js";
 import { requireAdmin, requireAuth, requireTrustedOrigin } from "./middleware/auth.js";
+import { ticketsRouter } from "./routes/tickets.js";
 
 const app = express();
 const port = Number(process.env.PORT ?? 3000);
@@ -26,6 +27,8 @@ app.get("/api/users", requireAuth, requireAdmin, async (_req, res) => {
   });
   res.json({ users });
 });
+
+app.use("/api/tickets", ticketsRouter);
 
 app.get("/api/health", async (_req, res) => {
   try {

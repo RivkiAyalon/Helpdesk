@@ -34,6 +34,9 @@ function NavBar() {
 
         {isPending ? null : session ? (
           <div className="flex min-w-0 items-center gap-3">
+            <Link to="/tickets" lang="he" className="text-sm font-medium text-slate-700 hover:underline">
+              פניות
+            </Link>
             {session.user.role === 'ADMIN' && (
               <Link to="/users" className="text-sm font-medium text-slate-700 hover:underline">
                 Users

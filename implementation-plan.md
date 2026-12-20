@@ -33,11 +33,11 @@
 
 - [x] Extend the schema: ticket version and parent ticket, message direction and provider ids, audit events; tickets can't be deleted
 - [ ] Implement create ticket API endpoint
-- [ ] Implement list tickets API endpoint (with filtering by status and category, sorting)
-- [ ] Implement get ticket API endpoint
+- [x] Implement list tickets API endpoint (with filtering by status and category, sorting)
+- [x] Implement get ticket API endpoint
 - [ ] Implement update ticket API endpoint (change status, assign agent)
-- [ ] Create ticket list page with filtering and sorting
-- [ ] Create ticket detail page
+- [x] Create ticket list page with filtering and sorting (sorted by last update; search and pagination too)
+- [x] Create ticket detail page
 
 ## Phase 5: AI Features
 

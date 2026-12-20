@@ -131,6 +131,29 @@ Results on 2026-12-20:
 | `npm run demo:seed` run twice | First run inserted the missing ticket; second inserted nothing. 3 tickets: 2 open, 1 resolved ✅ |
 | Ticket changed by hand, then `demo:seed` again | Change kept; the seed doesn't reset tickets ✅ |
 
+## Tickets pages
+
+`/tickets` lists tickets (Hebrew, right to left). It has filters for status and category and a search over subject and requester email. Results are sorted by last update, 20 per page. `/tickets/:id` shows a ticket's emails, oldest first, and its history. Both pages need a signed-in agent or admin, and both are linked in the navbar ("פניות").
+
+Tested on 2026-12-20 in Chrome with the 3 demo tickets:
+
+| Check | Result |
+| --- | --- |
+| Agent: navbar | Shows "פניות" and "Agent", no Users link ✅ |
+| Agent: list | 3 tickets, newest update first, right to left ✅ |
+| Filter "פתוחה" (open) | 2 tickets ✅ |
+| Open + refund filters | Empty state "לא נמצאו פניות שמתאימות לסינון." ✅ |
+| Search "החזר" / "CURIOUS.student" | 1 matching ticket each (search ignores case) ✅ |
+| Pagination (`?pageSize=1`) | 3 pages; Previous is disabled on the first, Next on the last ✅ |
+| Open a ticket from a filtered page 2, then the back link, browser Back, or refresh then back link | Same filters, search box and page ✅ |
+| Details | Requester, status, category, the email with its line breaks, history "הפנייה נוצרה · מערכת" ✅ |
+| Email body containing `<img onerror>` and `<script>` (injected into the response) | Shown as plain text, nothing ran ✅ |
+| Slow response / network failure / unknown id / bad id | "טוען פניות…" / error with "נסו שוב" (retry worked) / "הפנייה לא נמצאה." / "הבקשה לא תקינה." ✅ |
+| Admin | List and details work; `/api/tickets` 200 ✅ |
+| Signed out | `/tickets` and `/tickets/10` redirect to `/login`; API 401 ✅ |
+
+API checks with curl: bad `status`, `pageSize=500`, `page=0`, a repeated `status` and a non-numeric id all return 400. An unknown id returns 404.
+
 ## Role separation check
 
 Tested on 2026-12-20 in Chrome against the running app, with the seeded admin (`admin@example.com`) and agent (`agent@example.com`). The API calls ran from the page with the browser's own session cookie.
@@ -203,7 +226,8 @@ Working with an AI agent still needs a person to check its output against the re
 
 ## Known issues and incomplete parts
 
-- **Only login is built so far.** Email/password login, sign-out, the seed scripts and an admin-only Users page (heading only) work. User management, tickets, AI features, email and the dashboard ([implementation-plan.md](implementation-plan.md)) are not built yet.
+- **Tickets are read-only so far.** Login, the seed scripts, an admin-only Users page (heading only) and the ticket list and details pages work. Changing tickets (status, assignment, replies), user management, AI features, real email and the dashboard ([implementation-plan.md](implementation-plan.md)) are not built yet.
+- **Only the ticket pages are in Hebrew.** The login page, navbar labels and Users page are still in English.
 - **Notifier on Windows needs Git's `bin` folder in `PATH`.** The plugin's Stop hook runs through `sh`; without it, no notification appears.
 - **Notifications don't show while Windows "Do not disturb" is on.**
 - **The database passwords are for local development only.** `compose.yaml` and `server/.env.example` use `postgres` / `postgres`. Real deployments must use their own credentials.

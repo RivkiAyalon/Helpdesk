@@ -5,6 +5,8 @@ import RequireAuth from './components/RequireAuth.tsx'
 import HomePage from './pages/HomePage.tsx'
 import LoginPage from './pages/LoginPage.tsx'
 import NotFoundPage from './pages/NotFoundPage.tsx'
+import TicketDetailsPage from './pages/TicketDetailsPage.tsx'
+import TicketsPage from './pages/TicketsPage.tsx'
 import UsersPage from './pages/UsersPage.tsx'
 
 export default function App() {
@@ -15,6 +17,8 @@ export default function App() {
         {/* Everything else needs a signed-in user. */}
         <Route element={<RequireAuth />}>
           <Route path="/" element={<HomePage />} />
+          <Route path="/tickets" element={<TicketsPage />} />
+          <Route path="/tickets/:id" element={<TicketDetailsPage />} />
           <Route element={<RequireAdmin />}>
             <Route path="/users" element={<UsersPage />} />
           </Route>
