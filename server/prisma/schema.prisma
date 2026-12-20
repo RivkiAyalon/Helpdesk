@@ -50,9 +50,11 @@ enum DraftStatus {
 }
 
 enum OutboxStatus {
-  PENDING // Waiting for the worker to send it
-  SENT // Handed to the email provider
-  FAILED // Gave up after retries; see lastError
+  PENDING // Waiting for the worker (again after a retryable failure, from nextAttemptAt)
+  SENDING // Claimed by a worker that is calling the provider right now
+  SENT // The provider confirmed it; its id is on the message
+  FAILED // The provider rejected it, or retries ran out; see lastError
+  UNKNOWN // Outcome unknown (error, timeout or worker crash mid-send). Never retried automatically
 }
 
 // ─── Users and authentication (Better Auth) ─────────────────────────────────
@@ -228,26 +230,33 @@ model Draft {
 // One outbound email waiting to be sent (or sent) by the worker. Created in the same
 // transaction as its outbound message when a draft is approved.
 model OutboxItem {
-  id          Int          @id @default(autoincrement())
-  messageId   Int          @unique
-  message     Message      @relation(fields: [messageId], references: [id], onDelete: Restrict)
-  ticketId    Int
-  ticket      Ticket       @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  id            Int          @id @default(autoincrement())
+  messageId     Int          @unique
+  message       Message      @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  ticketId      Int
+  ticket        Ticket       @relation(fields: [ticketId], references: [id], onDelete: Restrict)
   // Copied from the ticket when approved; never from the client.
-  toEmail     String
-  subject     String
-  status      OutboxStatus @default(PENDING)
-  attempts    Int          @default(0)
-  lastError   String?
-  sentAt      DateTime?
+  toEmail       String
+  subject       String
+  status        OutboxStatus @default(PENDING)
+  attempts      Int          @default(0)
+  lastError     String?
+  sentAt        DateTime?
+  // Not picked up before this time (backoff after a retryable failure).
+  nextAttemptAt DateTime     @default(now())
+  // Set when a worker claims the item (status SENDING).
+  claimedAt     DateTime?
+  claimedBy     String?
+  // The provider that confirmed sending, e.g. "mock". Its message id is on the message.
+  provider      String?
   // Idempotency: the client's action id for the approval, and a hash of what was approved
   // (ticket, draft, body). The same action id with a different hash is rejected.
-  actionId    String       @unique
-  requestHash String
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  actionId      String       @unique
+  requestHash   String
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
 
-  @@index([status, createdAt])
+  @@index([status, nextAttemptAt])
   @@index([ticketId])
   @@map("outbox")
 }

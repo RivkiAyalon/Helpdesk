@@ -5,6 +5,7 @@ import RequireAuth from './components/RequireAuth.tsx'
 import HomePage from './pages/HomePage.tsx'
 import LoginPage from './pages/LoginPage.tsx'
 import NotFoundPage from './pages/NotFoundPage.tsx'
+import OutboxPage from './pages/OutboxPage.tsx'
 import TicketDetailsPage from './pages/TicketDetailsPage.tsx'
 import TicketsPage from './pages/TicketsPage.tsx'
 import UsersPage from './pages/UsersPage.tsx'
@@ -21,6 +22,7 @@ export default function App() {
           <Route path="/tickets/:id" element={<TicketDetailsPage />} />
           <Route element={<RequireAdmin />}>
             <Route path="/users" element={<UsersPage />} />
+            <Route path="/outbox" element={<OutboxPage />} />
           </Route>
           <Route path="*" element={<NotFoundPage />} />
         </Route>

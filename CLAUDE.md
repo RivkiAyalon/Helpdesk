@@ -30,6 +30,8 @@ npm workspaces monorepo:
 │   ├── src/routes/tickets.ts /api/tickets: list, stats, details, PATCH (requireAuth)
 │   ├── src/routes/users.ts  /api/users: list, create agent, edit, delete (requireAuth + requireAdmin)
 │   ├── src/routes/drafts.ts /api/tickets/:ticketId/drafts: draft replies, preview, idempotent approve (requireAuth)
+│   ├── src/routes/outbox.ts /api/outbox: admin list of FAILED/UNKNOWN sends, retry, mark-sent
+│   ├── src/worker.ts        Outbox worker entry (npm run worker); logic in src/outbox/worker.ts, providers in src/mail/provider.ts
 │   ├── src/middleware/auth.ts requireAuth, requireAdmin, requireTrustedOrigin
 │   ├── src/db.ts            Shared PrismaClient (PrismaPg driver adapter)
 │   ├── src/auth.ts          Better Auth config (email/password, optional Google, roles, DB sessions)
@@ -75,6 +77,7 @@ Run from the repo root:
 | `npm run test:setup` | Create `helpdesk_test` if missing, apply migrations, add seed users and demo tickets (test DB only; refuses the dev DB; never resets) |
 | `npm test` | Run the Vitest + Supertest integration tests against the test database |
 | `npm run dev:test` | Run server and client against the test database on the test ports (3100 / 5273) |
+| `npm run worker [-- --once]` | Outbox worker (separate process) on the dev database; `MAIL_MODE=mock` only, which sends nothing. `worker:test` uses the test database (health on `WORKER_PORT` 3200) |
 
 ## Conventions and gotchas
 
@@ -115,7 +118,7 @@ Rules enforced by the database (migration `20261220160000_tickets_messages_audit
 - **SYSTEM audit events have no `actorUserId`** (CHECK). USER events point at a staff user. If that user is deleted, `actorUserId` becomes null.
 - A ticket can't be its own parent (CHECK), and `version >= 1`.
 - **Draft** (`drafts`): `ticketId`, `body`, `status` (`DRAFT`/`APPROVED`), `version`, `authorId?`, `approvedById?`, `approvedAt?`, `messageId?` (unique). CHECK: approved ⇔ `messageId` and `approvedAt` set; the body isn't blank. There's no recipient column on purpose.
-- **OutboxItem** (`outbox`): one per outbound message (`messageId` unique), `ticketId`, `toEmail` and `subject` (copied from the ticket when approved), `status` (`PENDING`/`SENT`/`FAILED`), `attempts`, `lastError?`, `sentAt?` (CHECK: set when SENT), and `actionId` (unique) + `requestHash` for idempotent approval. The sending worker isn't built yet; it will pick `PENDING` items.
+- **OutboxItem** (`outbox`): one per outbound message (`messageId` unique), `ticketId`, `toEmail` and `subject` (copied from the ticket when approved), `status` (`PENDING`/`SENDING`/`SENT`/`FAILED`/`UNKNOWN`), `attempts`, `lastError?`, `sentAt?` (CHECK: set when SENT), `nextAttemptAt` (backoff), `claimedAt?`/`claimedBy?` (the worker's claim), `provider?`, and `actionId` (unique) + `requestHash` for idempotent approval.
 - Write a ticket and its first message and audit event together: nested `create` or `prisma.$transaction`.
 - **Optimistic locking**: update with `updateMany({ where: { id, version }, data: { ..., version: { increment: 1 } } })` and check `count`: 0 means someone else changed the ticket first (answer 409). See `PATCH /api/tickets/:id`.
 
@@ -157,6 +160,17 @@ Rules enforced by the database (migration `20261220160000_tickets_messages_audit
   - The draft changed since preview (`body` ≠ saved body) → 409 `DRAFT_CHANGED`. Already approved under another `actionId` → 409 `ALREADY_APPROVED`.
   - Concurrency: the draft update (`updateMany where status DRAFT`) lets one approval win. Every failure re-checks `actionId`, so a racing retry with the same id and content still gets the original result. Tests: `server/tests/drafts.test.ts`.
 - No UI yet: the ticket page shows approved replies as outgoing messages ("יוצאת") and the `REPLY_APPROVED` history line, but there's no draft editor.
+
+**Outbox worker** (`npm run worker`; runbook: `docs/outbox-recovery.md`)
+- A separate process. `MAIL_MODE` must be `mock`, which returns a fake provider id and sends nothing; anything else and the worker refuses to start. Providers implement `MailProvider` (`src/mail/provider.ts`) and get the outbox `actionId` as idempotency key.
+- `claimNext` sets `SENDING` + `claimedAt`/`claimedBy` + `attempts+1` (raw SQL, `FOR UPDATE SKIP LOCKED`) and **commits before calling the provider**. Results:
+  - sent → `SENT`, and `message.provider`/`externalMessageId` = the provider id (unique), audit `REPLY_SENT`;
+  - not sent, retryable → `PENDING` with backoff (`nextAttemptAt` from the **database** clock), `FAILED` after 3 attempts;
+  - not sent, permanent → `FAILED`;
+  - exception or timeout → `UNKNOWN`.
+- **Never auto-resend after a crash:** `sweepStale` turns `SENDING` items older than the 2-minute lease into `UNKNOWN`, never `PENDING`. `FAILED` and `UNKNOWN` are only moved by an admin. A `drain` pass only takes items due when it started.
+- Every state change is guarded by the worker's own claim (`claimedBy`). Tests scope the worker to their own tickets with `scope.ticketIds`.
+- Admin recovery (`/api/outbox`, page `/outbox` "תור שליחה"): `GET` lists `FAILED`/`UNKNOWN` (`?status=` for others). `POST /:id/retry { expectedStatus }` → `PENDING` (audit `REPLY_RESEND_REQUESTED`). `POST /:id/mark-sent { expectedStatus, providerMessageId }` → `SENT` without sending (audit `REPLY_MARKED_SENT`; a taken id returns 409 `PROVIDER_ID_TAKEN`). A changed status returns 409 `STATUS_CHANGED`. Tests: `server/tests/outbox-worker.test.ts`.
 
 **Pages** (`/` dashboard, `/tickets`, `/tickets/:id`, all inside `RequireAuth`; navbar link "פניות")
 - **The whole UI is Hebrew and RTL**: `<html lang="he" dir="rtl">` in `client/index.html`. Write new UI text in Hebrew, and use logical classes (`ms-`/`me-`/`ps-`/`pe-`/`start`/`end`), not `ml-`/`mr-`/`left`/`right`. Put LTR fragments such as email addresses in an inline `<span dir="ltr">` inside a block that follows the page, so they stay right-aligned. Use `dir="auto"` for user text that could be in either language (subjects, bodies). Labels live in `lib/tickets.ts`.

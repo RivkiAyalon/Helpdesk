@@ -42,6 +42,11 @@ function NavBar() {
                 משתמשים
               </Link>
             )}
+            {session.user.role === 'ADMIN' && (
+              <Link to="/outbox" className="text-sm font-medium text-slate-700 hover:underline">
+                תור שליחה
+              </Link>
+            )}
             <span className="truncate text-sm text-slate-700">{session.user.name}</span>
             <button
               type="button"

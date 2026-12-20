@@ -42,7 +42,7 @@ export type TicketDetail = TicketSummary & {
   auditEvents: {
     id: number
     action: string
-    details: { from?: string; to?: string; followUpOf?: number } | null
+    details: { from?: string; to?: string; followUpOf?: number; providerMessageId?: string; error?: string } | null
     actorType: 'USER' | 'SYSTEM'
     createdAt: string
     actorUser: UserRef | null
@@ -99,6 +99,18 @@ export function actionLabel(event: Pick<TicketDetail['auditEvents'][number], 'ac
       return 'התקבלה תגובה מהפונה'
     case 'REPLY_APPROVED':
       return 'תשובה אושרה ונכנסה לתור השליחה'
+    case 'REPLY_SENT':
+      return `התשובה נשלחה (מזהה אצל הספק: ${event.details?.providerMessageId ?? '?'})`
+    case 'REPLY_SEND_RETRY':
+      return 'השליחה נכשלה זמנית; ניסיון נוסף מתוזמן'
+    case 'REPLY_SEND_FAILED':
+      return 'שליחת התשובה נכשלה'
+    case 'REPLY_SEND_UNKNOWN':
+      return 'לא ידוע אם התשובה נשלחה; ממתין לבדיקת מנהל'
+    case 'REPLY_RESEND_REQUESTED':
+      return 'מנהל ביקש לשלוח את התשובה מחדש'
+    case 'REPLY_MARKED_SENT':
+      return `מנהל סימן את התשובה כנשלחה (מזהה: ${event.details?.providerMessageId ?? '?'})`
     case 'STATUS_CHANGED':
       return `הסטטוס שונה מ"${label(STATUS_LABELS, from)}" ל"${label(STATUS_LABELS, to)}"`
     case 'CATEGORY_CHANGED':
