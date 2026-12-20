@@ -22,11 +22,11 @@
 
 ## Phase 3: User Management
 
-- [ ] Create user management page (admin only)
-- [ ] Implement create agent API endpoint
+- [x] Create user management page (admin only)
+- [x] Implement create agent API endpoint
 - [x] Implement list users API endpoint
-- [ ] Implement edit user API endpoint
-- [ ] Implement delete user API endpoint
+- [x] Implement edit user API endpoint
+- [x] Implement delete user API endpoint
 - [x] Add role-based access control (admin vs agent)
 
 ## Phase 4: Ticket CRUD

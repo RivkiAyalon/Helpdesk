@@ -182,6 +182,31 @@ Tested on 2026-12-20. The demo tickets were set back to their seed state afterwa
 | Admin: resolve | Saved; history names Admin ✅ |
 | API (curl) | Open→Closed 400, any change to a closed ticket 400, stale version 409 (nothing changed), 4 simultaneous saves → 1 succeeded, unknown field 400, foreign `Origin` 403, no cookie 401 ✅ |
 
+## User management
+
+Admins manage accounts on the Users page (`/users`, "משתמשים" in the navbar). Agents can't open it, and the API returns 403 to them.
+
+- **List**: name, email, role, creation date, and how many open tickets each user is assigned to.
+- **Add an agent**: name, email and a password (8+ characters). The server always creates an agent; the request can't choose the role. The same email can't be used twice.
+- **Edit**: name and email. After an email change, the user signs in with the new address.
+- **Delete** (after a confirmation): you can't delete yourself or the last admin, or a user still assigned to open tickets. The deleted user is signed out everywhere at once. Their messages and actions in tickets stay in the history.
+
+Tested on 2026-12-20. Every test user was created and deleted through the app; no data was changed with SQL:
+
+| Check | Result |
+| --- | --- |
+| Agent or signed out: `/api/users` | 403 / 401 ✅ |
+| Create with a `role` field, a short password, a bad email or an empty name | 400, no rows written ✅ |
+| Create with an existing email (`AGENT@example.com`) | 409, no user or account written ✅ |
+| 4 simultaneous creates of the same email | 1 created (one user, one password account), 3 × 409 ✅ |
+| Users page: empty form, duplicate email, new agent | Hebrew field errors; the new agent appears in the list ✅ |
+| New agent signs in (browser) | Navbar shows their name; tickets work; `/users` redirects away; `/api/users` 403 ✅ |
+| Edit: duplicate email, then a new name and email | Field error, then saved; old email can't sign in, new one can ✅ |
+| Delete yourself | Button disabled; API returns 409 "You can't delete your own account." ✅ |
+| Delete the new agent (cancel, then confirm) | Removed; their other open session immediately got 401; they can't sign in; no leftover accounts or sessions ✅ |
+| Deletion blocked because of assigned tickets (message shown on the page) | Explained in Hebrew; nothing deleted ✅ |
+| `npm run db:test`, in rolled-back transactions | Last admin and assigned agent blocked; deleting an agent keeps their message and history entry (author/actor cleared) and revokes the session ✅ |
+
 ## Role separation check
 
 Tested on 2026-12-20 in Chrome against the running app, with the seeded admin (`admin@example.com`) and agent (`agent@example.com`). The API calls ran from the page with the browser's own session cookie.
@@ -254,7 +279,9 @@ Working with an AI agent still needs a person to check its output against the re
 
 ## Known issues and incomplete parts
 
-- **Tickets can only change status and category.** Login, the seed scripts, the dashboard, the ticket list and details pages, and status and category changes work. Assigning tickets, replying, user management (the Users page is a heading only), AI features and real email ([implementation-plan.md](implementation-plan.md)) are not built yet.
+- **Tickets can only change status and category.** Login, the seed scripts, the dashboard, the ticket list and details pages, status and category changes, and user management work. Assigning tickets, replying, AI features and real email ([implementation-plan.md](implementation-plan.md)) are not built yet.
+- **Deleted users show as "משתמש שנמחק" in ticket history.** Their messages and history entries stay, but their name isn't kept.
+- **Admins can't change roles or reset passwords on the Users page yet.** New accounts are always agents, and admins are created with `npm run db:seed-admin` or `npm run user:create -- --role ADMIN`.
 - **A closed ticket can't be reopened.** That's by design: a new email about it should become a follow-up ticket, which isn't built yet.
 - **Notifier on Windows needs Git's `bin` folder in `PATH`.** The plugin's Stop hook runs through `sh`; without it, no notification appears.
 - **Notifications don't show while Windows "Do not disturb" is on.**

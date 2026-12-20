@@ -5,9 +5,13 @@
 // 2. Checks that a failing transaction leaves nothing behind (atomicity).
 // 3. Checks the database rules: tickets can't be deleted, inbound messages need a
 //    provider id, and duplicate provider ids are rejected.
+// 4. Checks the user deletion rules (deleteUserChecked): no self-delete, not the last admin,
+//    not while assigned to open tickets; history is kept and sessions are revoked.
+// Everything runs in transactions that are rolled back: the test never changes dev data.
 // Run with: npm run db:test  (from the repo root or the server folder)
 import "dotenv/config";
 import { prisma } from "../db.js";
+import { deleteUserChecked, UserDeleteBlocked } from "../users.js";
 
 const sample = {
   subject: "[TEST] Cannot open course materials",
@@ -131,6 +135,63 @@ async function main() {
     return tx.message.create({ data });
   }));
   check("database still has the same number of tickets", (await prisma.ticket.count()) === ticketsBefore);
+
+  console.log("\n4. Deleting users (deleteUserChecked), rolled back");
+  const usersBefore = await prisma.user.count();
+  await prisma
+    .$transaction(async (tx) => {
+      const blocked = async (fn: () => Promise<unknown>) => {
+        try {
+          await fn();
+          return undefined;
+        } catch (error) {
+          if (error instanceof UserDeleteBlocked) return error.code;
+          throw error;
+        }
+      };
+      const admin = await tx.user.findFirstOrThrow({ where: { role: "ADMIN" }, orderBy: { createdAt: "asc" } });
+      const agent = await tx.user.create({
+        data: { id: `test-agent-${Date.now()}`, name: "Test Agent", email: `test-agent-${Date.now()}@example.test`, emailVerified: true },
+      });
+
+      check("deleting yourself is blocked (SELF_DELETE)", (await blocked(() => deleteUserChecked(tx, admin.id, admin.id))) === "SELF_DELETE");
+      if ((await tx.user.count({ where: { role: "ADMIN" } })) === 1) {
+        check("deleting the last admin is blocked (LAST_ADMIN)",
+          (await blocked(() => deleteUserChecked(tx, agent.id, admin.id))) === "LAST_ADMIN");
+      }
+
+      const ticket = await tx.ticket.create({
+        data: { subject: "[TEST] assigned", requesterEmail: sample.requesterEmail, assignedToId: agent.id },
+      });
+      check("agent with an open assigned ticket is blocked (HAS_ASSIGNED_TICKETS)",
+        (await blocked(() => deleteUserChecked(tx, admin.id, agent.id))) === "HAS_ASSIGNED_TICKETS");
+
+      // Give the agent some history, close the ticket, then delete the agent.
+      await tx.ticket.update({ where: { id: ticket.id }, data: { status: "CLOSED" } });
+      const message = await tx.message.create({
+        data: { ticketId: ticket.id, direction: "OUTBOUND", sender: "AGENT", authorId: agent.id, body: "Reply" },
+      });
+      const event = await tx.auditEvent.create({
+        data: { ticketId: ticket.id, action: "STATUS_CHANGED", details: { from: "OPEN", to: "CLOSED" }, actorType: "USER", actorUserId: agent.id },
+      });
+      await tx.session.create({
+        data: { id: `test-session-${Date.now()}`, token: `test-token-${Date.now()}`, userId: agent.id, expiresAt: new Date(Date.now() + 3600_000) },
+      });
+      const deleted = await deleteUserChecked(tx, admin.id, agent.id);
+      check("agent deleted and its session revoked", deleted?.revokedSessions === 1 &&
+        (await tx.user.count({ where: { id: agent.id } })) === 0 && (await tx.session.count({ where: { userId: agent.id } })) === 0);
+      const keptMessage = await tx.message.findUnique({ where: { id: message.id } });
+      const keptEvent = await tx.auditEvent.findUnique({ where: { id: event.id } });
+      check("ticket history kept: message and audit event remain, author/actor now null",
+        keptMessage?.authorId === null && keptEvent?.actorUserId === null && keptEvent?.actorType === "USER");
+      check("closed ticket's assignment cleared",
+        (await tx.ticket.findUniqueOrThrow({ where: { id: ticket.id } })).assignedToId === null);
+      throw new Rollback();
+    })
+    .catch((error) => {
+      if (!(error instanceof Rollback)) throw error;
+    });
+  check("rolled back: users unchanged", (await prisma.user.count()) === usersBefore);
 
   const failures = results.filter(([, ok]) => !ok).length;
   console.log(failures === 0 ? "\nRESULT: PASS" : `\nRESULT: FAIL - ${failures} check(s) failed.`);

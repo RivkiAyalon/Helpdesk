@@ -24,12 +24,13 @@ npm workspaces monorepo:
 │   ├── src/pages/           One component per page (HomePage = dashboard, TicketsPage, TicketDetailsPage, UsersPage, ...)
 │   └── vite.config.ts       Tailwind plugin; proxies /api → http://localhost:3000
 ├── server/                  Express 5 + TypeScript (ESM, run with tsx)
-│   ├── src/index.ts         App entry and routes (/api/health, /api/me, /api/users)
+│   ├── src/index.ts         App entry: /api/health, /api/me, and mounts the users and tickets routers
 │   ├── src/routes/tickets.ts /api/tickets: list, stats, details, PATCH (requireAuth)
+│   ├── src/routes/users.ts  /api/users: list, create agent, edit, delete (requireAuth + requireAdmin)
 │   ├── src/middleware/auth.ts requireAuth, requireAdmin, requireTrustedOrigin
 │   ├── src/db.ts            Shared PrismaClient (PrismaPg driver adapter)
 │   ├── src/auth.ts          Better Auth config (email/password, optional Google, roles, DB sessions)
-│   ├── src/users.ts         createUserWithPassword: the only way accounts are created
+│   ├── src/users.ts         createUserWithPassword (the only way accounts are created), deleteUserChecked, input checks
 │   ├── src/inbound.ts       receiveInboundMessage: inbound email → ticket + message + audit event
 │   ├── src/demo-data.ts     seedDemoData, fixture loader, ticketCounts
 │   ├── src/scripts/         One-off scripts (prisma-test, seed-admin, seed-agent, create-user, demo-inbox, demo-seed)
@@ -58,12 +59,12 @@ Run from the repo root:
 | `npm run build` | Type-check and build server and client |
 | `npm run db:migrate` | Create and apply a migration after editing `schema.prisma` |
 | `npm run db:generate` | Regenerate the Prisma client |
-| `npm run db:test` | Database test: creates a ticket + message + audit event in one transaction, checks atomicity and the DB rules, then rolls back (leaves no data) |
+| `npm run db:test` | Database test: creates a ticket + message + audit event in one transaction, checks atomicity, the DB rules and the user deletion rules, all in rolled-back transactions (leaves no data) |
 | `npm run db:seed-admin` | Create the first admin from `ADMIN_*` vars in `server/.env` (idempotent) |
 | `npm run seed:agent` | Create the demo agent from `SEED_AGENT_*` vars in `server/.env` (idempotent: never changes an existing user's password or role) |
 | `npm run demo:inbox [-- <file.json>]` | Receive one fixture email (default `course-login.json`) through `receiveInboundMessage`; re-running creates nothing |
 | `npm run demo:seed` | Insert the missing demo tickets (2 open, 1 resolved); never changes existing tickets |
-| `npm run user:create -- --email <e> --password <p> --name "<n>" [--role AGENT|ADMIN]` | Create a login account (stopgap until the Phase 3 user API) |
+| `npm run user:create -- --email <e> --password <p> --name "<n>" [--role AGENT|ADMIN]` | Create a login account from the command line (admins can also do this on the Users page) |
 | `npm run typecheck -w server` | Type-check the server |
 
 ## Conventions and gotchas
@@ -78,6 +79,7 @@ Run from the repo root:
 - Tailwind CSS v4: no `tailwind.config.js`; configured via `@tailwindcss/vite` and `@import "tailwindcss"` in `src/index.css`.
 - Forms use React Hook Form with Zod: define a `z.object` schema, `useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) })`, `noValidate` on the `<form>`, and server errors via `setError('root.server', …)`. See `LoginPage.tsx`.
 - Never commit `.env` files. Add new variables to `server/.env.example`.
+- **Never delete audit events, and never reset or restore dev data with SQL** (no UPDATE/DELETE to undo test changes). Test changes the app can undo through its own API or UI (e.g. create a test agent, then delete it with `DELETE /api/users/:id`). Test anything irreversible (closing a ticket, an assigned ticket blocking a deletion) inside a transaction that is rolled back, as `src/scripts/prisma-test.ts` does. If a test would leave permanent changes, ask first. Read-only SQL is fine.
 
 ## Data model
 
@@ -140,9 +142,15 @@ Better Auth with database sessions (session cookie, rows in `Session`). Config i
   - `requireTrustedOrigin`: mounted on all of `/api` after the Better Auth handler. Returns 403 for POST/PUT/PATCH/DELETE unless `Origin` exactly equals `CLIENT_ORIGIN` (it fails closed if that is unset). GET is not checked, so GET routes must never change data. Better Auth checks `/api/auth` itself via `trustedOrigins`.
 - Protect every new route: `app.get("/api/x", requireAuth, handler)`; admin-only: `requireAuth, requireAdmin`.
 - **Never trust a role from the client** (body, query, headers or the client's session copy). Authorise only with `req.user.role`.
-- Routes so far: `GET /api/me` (any signed-in user, returns `{ user }`), `GET /api/users` (admin only, returns `{ users }` with `id`, `name`, `email`, `role`, `createdAt`; never password fields), and the tickets routes (any signed-in user; see Tickets API and pages).
+- Routes so far: `GET /api/me` (any signed-in user, returns `{ user }`), the admin-only user management routes (see Users and roles), and the tickets routes (any signed-in user; see Tickets API and pages).
 
 **Users and roles**
+- User management API (`src/routes/users.ts`, `requireAuth` + `requireAdmin` on the whole router; POST/PATCH/DELETE also pass `requireTrustedOrigin`). Responses never include password or session data, and each user has `activeAssignedTickets` (non-closed tickets assigned to them).
+  - `GET /api/users` returns `{ users }`, oldest first.
+  - `POST /api/users { name, email, password }` creates an **AGENT** through `createUserWithPassword` (user + credential account in one transaction) and returns 201 `{ user }`. **The role is set by the server**: any other field, including `role`, returns 400. A taken email returns 409 `EMAIL_TAKEN` and writes nothing, even when requests race. Invalid input returns 400 `INVALID_INPUT`.
+  - `PATCH /api/users/:id { name?, email? }`: the email is trimmed and lower-cased, and a taken one returns 409 `EMAIL_TAKEN`. Role and password can't be changed here. Unknown id returns 404.
+  - `DELETE /api/users/:id` runs `deleteUserChecked` in one transaction and returns 409 with an explanation and a `code` when blocked: `SELF_DELETE`, `LAST_ADMIN` (admin rows are locked with `FOR UPDATE`, so two admins can't delete each other at once), or `HAS_ASSIGNED_TICKETS` (still assigned to non-closed tickets; includes `assignedTickets`). On success the user's sessions are deleted (revoked: their cookie gets 401 at once) and their accounts go with the user. **Ticket history is kept**: messages and audit events stay, with `authorId` / `actorUserId` set to null (shown as "משתמש שנמחק"). Assignments on closed tickets are cleared.
+- Users page (`client/src/pages/UsersPage.tsx`, inside `RequireAdmin`): list, create agent, inline edit and inline-confirmed delete, with React Hook Form + Zod (Hebrew messages) and server `code`s mapped to Hebrew. Your own row can't be deleted.
 - No public sign-up (`disableSignUp: true`; `POST /api/auth/sign-up/email` returns 400). Every account is created server-side with `createUserWithPassword` in `src/users.ts` (used by `db:seed-admin`, `seed:agent`, `user:create`, and the future user API). It sets `emailVerified: true`, which Google auto-linking relies on.
 - `createUserWithPassword` writes the user and its credential account in **one transaction** via `runWithTransaction` from `@better-auth/core/context` (an explicit server dependency; keep its version equal to `better-auth`). This only rolls back because the Prisma adapter has `transaction: true` in `auth.ts`; without it writes apply one by one. If the email exists it throws `UserExistsError` and changes nothing; seed scripts catch that to stay idempotent.
 - Roles are `ADMIN` and `AGENT` (`User.role`, default `AGENT`), declared as a Better Auth `additionalFields` entry with `input: false`, so clients can never set their own role. On the server, read it from `req.user.role` (set by `requireAuth`), not from the session.
