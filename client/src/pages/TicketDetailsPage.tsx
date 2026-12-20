@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
+import ReplyComposer from '@/components/ReplyComposer.tsx'
 import { Button } from '@/components/ui/button'
 import { ApiError, apiGet, apiSend, useApi } from '@/lib/api.ts'
 import {
   CATEGORY_LABELS,
+  REPLY_STATUS,
   SENDER_LABELS,
   STATUS_ACTIONS,
   actionLabel,
@@ -24,7 +26,25 @@ export default function TicketDetailsPage() {
   const location = useLocation()
   // The list passes its query string, so "back" restores the same filters and page.
   const listSearch = (location.state as { listSearch?: string } | null)?.listSearch ?? ''
-  const { state, reload, setData } = useApi<{ ticket: TicketDetail }>(`/api/tickets/${encodeURIComponent(id ?? '')}`)
+  const path = `/api/tickets/${encodeURIComponent(id ?? '')}`
+  const { state, reload, setData } = useApi<{ ticket: TicketDetail }>(path)
+
+  /** Re-fetch the ticket without showing the loading state (keeps the page and the editor). */
+  async function refresh() {
+    const fresh = await apiGet<{ ticket: TicketDetail }>(path).catch(() => null)
+    if (fresh) setData(fresh)
+  }
+
+  // While a reply is queued, check every 4 s so "queued" turns into "sent" (or failed) by itself.
+  const queued =
+    state.kind === 'ready' && state.data.ticket.messages.some((m) => m.outboxItem?.status === 'PENDING' || m.outboxItem?.status === 'SENDING')
+  useEffect(() => {
+    if (!queued) return
+    const timer = setInterval(() => void refresh(), 4000)
+    return () => clearInterval(timer)
+    // refresh only depends on the path, which is part of the ticket being shown
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queued, path])
 
   return (
     <main className="px-4 py-10">
@@ -45,14 +65,14 @@ export default function TicketDetailsPage() {
             </div>
           )}
 
-          {state.kind === 'ready' && <TicketView ticket={state.data.ticket} onChange={(ticket) => setData({ ticket })} />}
+          {state.kind === 'ready' && <TicketView ticket={state.data.ticket} onChange={(ticket) => setData({ ticket })} onRefresh={refresh} />}
         </div>
       </div>
     </main>
   )
 }
 
-function TicketView({ ticket, onChange }: { ticket: TicketDetail; onChange: (ticket: TicketDetail) => void }) {
+function TicketView({ ticket, onChange, onRefresh }: { ticket: TicketDetail; onChange: (ticket: TicketDetail) => void; onRefresh: () => Promise<void> }) {
   return (
     <article>
       <header>
@@ -121,8 +141,21 @@ function TicketView({ ticket, onChange }: { ticket: TicketDetail; onChange: (tic
                       · {m.direction === 'INBOUND' ? 'התקבלה' : 'יוצאת'}
                     </span>
                   </span>
-                  <time dateTime={m.createdAt}>{formatDate(m.createdAt)}</time>
+                  <span className="flex items-center gap-2">
+                    {m.outboxItem && (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${REPLY_STATUS[m.outboxItem.status].style}`}
+                        data-reply-status={m.outboxItem.status}
+                      >
+                        {REPLY_STATUS[m.outboxItem.status].label}
+                      </span>
+                    )}
+                    <time dateTime={m.createdAt}>{formatDate(m.createdAt)}</time>
+                  </span>
                 </div>
+                {m.outboxItem && REPLY_STATUS[m.outboxItem.status].help && (
+                  <p className="mt-1 text-xs text-muted-foreground">{REPLY_STATUS[m.outboxItem.status].help}</p>
+                )}
                 {/* Plain text only: React escapes it, and pre-wrap keeps the email's line breaks. */}
                 <p dir="auto" className="mt-2 text-start break-words whitespace-pre-wrap">
                   {m.body}
@@ -132,6 +165,8 @@ function TicketView({ ticket, onChange }: { ticket: TicketDetail; onChange: (tic
           </ol>
         )}
       </section>
+
+      <ReplyComposer ticketId={ticket.id} closed={ticket.status === 'CLOSED'} onSent={onRefresh} />
 
       <section className="mt-8">
         <h2 className="text-lg font-semibold">היסטוריה</h2>

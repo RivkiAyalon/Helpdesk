@@ -146,6 +146,8 @@ const ticketDetailSelect = {
       body: true,
       createdAt: true,
       author: { select: { id: true, name: true } },
+      // Reply status for outbound messages (null for inbound). Errors stay on the admin view.
+      outboxItem: { select: { status: true, sentAt: true, updatedAt: true } },
     },
   },
   auditEvents: {

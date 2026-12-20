@@ -159,7 +159,13 @@ Rules enforced by the database (migration `20261220160000_tickets_messages_audit
   - **Same `actionId`, different content** (other body or other draft) → 409 `ACTION_ID_REUSED`. Nothing is created.
   - The draft changed since preview (`body` ≠ saved body) → 409 `DRAFT_CHANGED`. Already approved under another `actionId` → 409 `ALREADY_APPROVED`.
   - Concurrency: the draft update (`updateMany where status DRAFT`) lets one approval win. Every failure re-checks `actionId`, so a racing retry with the same id and content still gets the original result. Tests: `server/tests/drafts.test.ts`.
-- No UI yet: the ticket page shows approved replies as outgoing messages ("יוצאת") and the `REPLY_APPROVED` history line, but there's no draft editor.
+- **Reply editor** (`client/src/components/ReplyComposer.tsx`, on the ticket page, hidden for CLOSED tickets): write → save (POST/PATCH with `version`) → preview (server recipient and subject) → approve. Rules to keep:
+  - **One action id per approval**, generated once with `crypto.randomUUID()` and kept in a ref. It's reused **only** when that approval's outcome is unclear (network error or 5xx), so a lost response can't send twice. After a definite answer (2xx, or 4xx refused) the next approval gets a new id.
+  - A synchronous `inFlight` ref guard, not just `disabled`: two clicks in the same tick start one request.
+  - Preview and approve need the saved draft with no unsaved edits, and approve sends the previewed text.
+  - On any failure the agent's text stays in the editor, with a Hebrew message per `code`. `STALE_VERSION` keeps the text and takes the newer version, so the next save is deliberate. `DRAFT_CHANGED` closes the preview and shows the current draft.
+  - After approval the form resets itself (`startOver`), not by relying on a remount: a draft created on the page keeps the same form instance.
+- The ticket API returns `messages[].outboxItem.status`. The page shows it as "בתור לשליחה" (PENDING/SENDING), "נשלחה", "השליחה נכשלה" or "לא ידוע אם נשלחה" (`REPLY_STATUS` in `lib/tickets.ts`), and re-fetches every 4 s while a reply is queued.
 
 **Outbox worker** (`npm run worker`; runbook: `docs/outbox-recovery.md`)
 - A separate process. `MAIL_MODE` must be `mock`, which returns a fake provider id and sends nothing; anything else and the worker refuses to start. Providers implement `MailProvider` (`src/mail/provider.ts`) and get the outbox `actionId` as idempotency key.

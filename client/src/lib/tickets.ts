@@ -4,6 +4,16 @@ import { ApiError } from './api.ts'
 
 export type TicketStatus = 'OPEN' | 'RESOLVED' | 'CLOSED'
 export type TicketCategory = 'GENERAL_QUESTION' | 'TECHNICAL_QUESTION' | 'REFUND_REQUEST'
+export type OutboxStatus = 'PENDING' | 'SENDING' | 'SENT' | 'FAILED' | 'UNKNOWN'
+
+/** Reply status as agents see it: PENDING and SENDING are both "queued". */
+export const REPLY_STATUS: Record<OutboxStatus, { label: string; style: string; help?: string }> = {
+  PENDING: { label: 'בתור לשליחה', style: 'bg-blue-50 text-blue-800 ring-blue-200' },
+  SENDING: { label: 'בתור לשליחה', style: 'bg-blue-50 text-blue-800 ring-blue-200' },
+  SENT: { label: 'נשלחה', style: 'bg-green-50 text-green-800 ring-green-200' },
+  FAILED: { label: 'השליחה נכשלה', style: 'bg-red-50 text-red-800 ring-red-200', help: 'ספק הדואר לא שלח את התשובה. מנהל יכול לטפל בזה בתור השליחה.' },
+  UNKNOWN: { label: 'לא ידוע אם נשלחה', style: 'bg-amber-50 text-amber-900 ring-amber-200', help: 'לא ברור אם התשובה הגיעה לנמען. היא לא תישלח שוב אוטומטית; מנהל יבדוק בתור השליחה.' },
+}
 type UserRef = { id: string; name: string }
 
 export type TicketSummary = {
@@ -38,6 +48,8 @@ export type TicketDetail = TicketSummary & {
     body: string
     createdAt: string
     author: UserRef | null
+    /** Outbound messages only: where the reply is in the outbox. */
+    outboxItem: { status: OutboxStatus; sentAt: string | null; updatedAt: string } | null
   }[]
   auditEvents: {
     id: number
