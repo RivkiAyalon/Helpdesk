@@ -86,6 +86,45 @@ In Assignment 1 the home page was a welcome screen that showed the `GET /api/hea
 
 ![Helpdesk welcome screen showing the server health response](docs/welcome-screen.png)
 
+## Running tests
+
+Tests use their own database, `helpdesk_test`, and their own ports, so they never touch your dev data and can run while `npm run dev` is running.
+
+```bash
+# One time: create the test settings (test passwords and secret; gitignored)
+cp server/.env.test.example server/.env.test
+
+# Create helpdesk_test (if needed), apply the migrations, add the seed users and demo tickets.
+# Safe to run again: it only adds what is missing and never resets anything.
+npm run test:setup
+
+# Run the integration tests (Vitest + Supertest) against helpdesk_test
+npm test
+```
+
+Optional: `npm run dev:test` starts the app against the test database at http://localhost:5273 (API on port 3100). Sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `server/.env.test`.
+
+| | Dev | Test |
+| --- | --- | --- |
+| Database | `helpdesk` | `helpdesk_test` |
+| Server (API) | 3000 | 3100 |
+| Client | 5173 | 5273 |
+| Worker (not built yet) | — | 3200 (reserved) |
+| Settings | `server/.env` | `server/.env.test` |
+
+**Safety check:** in test mode, the app refuses to start unless the database name ends in `_test` and differs from the dev database in `server/.env`. Pointing `.env.test` at `helpdesk` makes `test:setup` and `npm test` stop before connecting.
+
+Checked on 2026-12-20:
+
+| Check | Result |
+| --- | --- |
+| `test:setup` with the dev database URL, or a name without `_test` | Refused before connecting; dev database unchanged ✅ |
+| `npm test` with the dev database URL | Refused ✅ |
+| `test:setup` run twice | First run created `helpdesk_test`, applied 4 migrations and added 2 users and 3 demo tickets; second run changed nothing ✅ |
+| `npm test` | 3 of 3 passed (test database, health, admin sign-in, tickets, sign-out) ✅ |
+| `dev:test` next to `dev` | Test client sees the test tickets, dev client sees the dev tickets ✅ |
+| Dev database after all of the above | Same row counts as before (users, accounts, tickets, messages, audit events, migrations) ✅ |
+
 ## All commands
 
 Run from the project root:
@@ -99,7 +138,10 @@ Run from the project root:
 | `npm run db:down` | Stop the PostgreSQL container (data is kept) |
 | `npm run db:migrate` | Apply database migrations (and create new ones after schema changes) |
 | `npm run db:generate` | Regenerate the Prisma client |
-| `npm run db:test` | Database test: create a ticket, message and audit event in one transaction, check the database rules, then roll back so no data is left |
+| `npm run test:setup` | Prepare the test database `helpdesk_test` (create, migrate, add seed users and demo tickets; never resets) |
+| `npm test` | Run the integration tests against the test database |
+| `npm run dev:test` | Run the app against the test database (ports 3100 / 5273) |
+| `npm run db:test` | Older database check on the dev database: creates rows in transactions that are rolled back, so no data is left |
 | `npm run db:seed-admin` | Create the admin account from `ADMIN_*` in `server/.env` (does nothing if it exists) |
 | `npm run seed:agent` | Create the demo agent from `SEED_AGENT_*` in `server/.env` (does nothing if it exists) |
 | `npm run demo:inbox` | Simulate receiving the demo email `server/fixtures/inbound/course-login.json` (running it again creates nothing) |

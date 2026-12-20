@@ -2,7 +2,7 @@
 // Public sign-up is disabled, so this is how the admin "deployed with the system" exists.
 // Safe to re-run: does nothing if a user with that email already exists.
 // Run with: npm run db:seed-admin  (from the repo root or the server folder)
-import "dotenv/config";
+import "../env.js";
 import { prisma } from "../db.js";
 import { createUserWithPassword, UserExistsError } from "../users.js";
 

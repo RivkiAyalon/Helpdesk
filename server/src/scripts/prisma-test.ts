@@ -9,7 +9,7 @@
 //    not while assigned to open tickets; history is kept and sessions are revoked.
 // Everything runs in transactions that are rolled back: the test never changes dev data.
 // Run with: npm run db:test  (from the repo root or the server folder)
-import "dotenv/config";
+import "../env.js";
 import { prisma } from "../db.js";
 import { deleteUserChecked, UserDeleteBlocked } from "../users.js";
 

@@ -22,9 +22,11 @@ npm workspaces monorepo:
 │   ├── src/lib/api.ts       apiGet, apiSend, ApiError (status + code) and the useApi hook (loading / error / ready, setData)
 │   ├── src/lib/tickets.ts   Ticket API types, Hebrew labels, formatDate, errorMessage
 │   ├── src/pages/           One component per page (HomePage = dashboard, TicketsPage, TicketDetailsPage, UsersPage, ...)
-│   └── vite.config.ts       Tailwind plugin; proxies /api → http://localhost:3000
+│   └── vite.config.ts       Tailwind plugin; dev: port 5173, /api → :3000; `--mode test`: CLIENT_PORT / API_URL from server/.env.test
 ├── server/                  Express 5 + TypeScript (ESM, run with tsx)
-│   ├── src/index.ts         App entry: /api/health, /api/me, and mounts the users and tickets routers
+│   ├── src/env.ts           Loads server/.env, or server/.env.test in test mode, and guards the test database
+│   ├── src/app.ts           Express app: /api/health, /api/me, and the users and tickets routers (no listen)
+│   ├── src/index.ts         Starts the app on PORT
 │   ├── src/routes/tickets.ts /api/tickets: list, stats, details, PATCH (requireAuth)
 │   ├── src/routes/users.ts  /api/users: list, create agent, edit, delete (requireAuth + requireAdmin)
 │   ├── src/middleware/auth.ts requireAuth, requireAdmin, requireTrustedOrigin
@@ -38,8 +40,11 @@ npm workspaces monorepo:
 │   ├── src/generated/prisma Generated Prisma client (gitignored, do not edit)
 │   ├── prisma/schema.prisma Database schema
 │   ├── prisma/migrations/   SQL migrations (committed)
+│   ├── tests/               Vitest + Supertest integration tests (test database only)
+│   ├── vitest.config.ts     Vitest config (one file at a time, HELPDESK_ENV=test)
 │   ├── prisma.config.ts     Prisma 7 config: schema path, DATABASE_URL
-│   └── .env                 Local secrets (gitignored); copy from .env.example
+│   ├── .env                 Local dev secrets (gitignored); copy from .env.example
+│   └── .env.test            Local test settings (gitignored); copy from .env.test.example
 ├── compose.yaml             PostgreSQL 17 for local development
 └── package.json             Workspace root scripts
 ```
@@ -66,6 +71,9 @@ Run from the repo root:
 | `npm run demo:seed` | Insert the missing demo tickets (2 open, 1 resolved); never changes existing tickets |
 | `npm run user:create -- --email <e> --password <p> --name "<n>" [--role AGENT|ADMIN]` | Create a login account from the command line (admins can also do this on the Users page) |
 | `npm run typecheck -w server` | Type-check the server |
+| `npm run test:setup` | Create `helpdesk_test` if missing, apply migrations, add seed users and demo tickets (test DB only; refuses the dev DB; never resets) |
+| `npm test` | Run the Vitest + Supertest integration tests against the test database |
+| `npm run dev:test` | Run server and client against the test database on the test ports (3100 / 5273) |
 
 ## Conventions and gotchas
 
@@ -78,7 +86,17 @@ Run from the repo root:
 - React Router is v8 in declarative mode: import from `react-router` (not `react-router-dom`).
 - Tailwind CSS v4: no `tailwind.config.js`; configured via `@tailwindcss/vite` and `@import "tailwindcss"` in `src/index.css`.
 - Forms use React Hook Form with Zod: define a `z.object` schema, `useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) })`, `noValidate` on the `<form>`, and server errors via `setError('root.server', …)`. See `LoginPage.tsx`.
-- Never commit `.env` files. Add new variables to `server/.env.example`.
+- Never commit `.env` files. Add new variables to `server/.env.example` (and `server/.env.test.example` if tests need them).
+- Load env with `import "./env.js"` (or `"../env.js"`), never `import "dotenv/config"`: `db.ts` and `auth.ts` already import it, so the Prisma client and Better Auth always see the right file.
+
+## Tests and the test database
+
+- **The test database is `helpdesk_test`**, on the same local PostgreSQL. It's configured in `server/.env.test` (copied from `.env.test.example`). Test ports: server **3100**, client **5273**, worker **3200** (reserved), with `API_URL` = the test server and `CLIENT_ORIGIN` = the test client.
+- **Test mode** is on when `HELPDESK_ENV=test` (in `.env.test`, loaded with `tsx --env-file=.env.test`) or under Vitest. Then `src/env.ts` loads only `.env.test` and calls `assertSafeTestDatabase`: it **stops the process** unless the database name ends in `_test` and differs from `DATABASE_URL` in `server/.env`. Don't bypass or weaken this check.
+- `npm run test:setup` (`src/scripts/test-setup.ts`) creates the database through the `postgres` maintenance database, runs `prisma migrate deploy` with the test URL, then adds the `.env.test` seed users and `seedDemoData` (missing rows only). It never resets or truncates, not even the test database.
+- `npm test` runs `vitest run` in `server/`. Tests live in `server/tests/*.test.ts`, import `app` from `src/app.ts` and drive it with Supertest. Send `Origin: process.env.CLIENT_ORIGIN` on sign-in and other writes, and use `request.agent(app)` to keep the session cookie. Test files run one at a time (shared database).
+- **The dev database is never used by tests and never reset or cleaned.** Tests that change data should create their own rows (unique emails or subjects) or use a rolled-back transaction, and should sign out the sessions they create.
+- `npm run db:test` is older: it runs against the **dev** database, but only inside rolled-back transactions.
 - **Never delete audit events, and never reset or restore dev data with SQL** (no UPDATE/DELETE to undo test changes). Test changes the app can undo through its own API or UI (e.g. create a test agent, then delete it with `DELETE /api/users/:id`). Test anything irreversible (closing a ticket, an assigned ticket blocking a deletion) inside a transaction that is rolled back, as `src/scripts/prisma-test.ts` does. If a test would leave permanent changes, ask first. Read-only SQL is fine.
 
 ## Data model

@@ -1,7 +1,7 @@
 // Creates a user who can log in. Stopgap until the admin user-management API (Phase 3).
 // Run with:
 //   npm run user:create -- --email agent@example.com --password "secret-pass" --name "Agent Name" [--role AGENT|ADMIN]
-import "dotenv/config";
+import "../env.js";
 import { parseArgs } from "node:util";
 import { prisma } from "../db.js";
 import { createUserWithPassword } from "../users.js";

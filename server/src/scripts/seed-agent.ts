@@ -2,7 +2,7 @@
 // Public sign-up stays disabled; this goes through createUserWithPassword (one transaction).
 // Safe to re-run: if the email already exists, nothing is changed (not the password, not the role).
 // Run with: npm run seed:agent  (from the repo root or the server folder)
-import "dotenv/config";
+import "../env.js";
 import { prisma } from "../db.js";
 import { createUserWithPassword, UserExistsError } from "../users.js";
 

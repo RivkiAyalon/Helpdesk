@@ -1,3 +1,4 @@
+import "./env.js"; // DATABASE_URL: dev database, or the test database in test mode
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "./generated/prisma/client.js";
 

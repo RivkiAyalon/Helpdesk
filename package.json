@@ -7,7 +7,10 @@
   ],
   "scripts": {
     "dev": "concurrently -n server,client -c blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
+    "dev:test": "concurrently -n server,client -c blue,green \"npm run dev:test -w server\" \"npm run dev:test -w client\"",
     "build": "npm run build -w server && npm run build -w client",
+    "test": "npm test -w server",
+    "test:setup": "npm run test:setup -w server",
     "db:generate": "npm run db:generate -w server",
     "db:migrate": "npm run db:migrate -w server",
     "db:up": "docker compose up -d",

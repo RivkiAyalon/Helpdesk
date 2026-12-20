@@ -1,7 +1,7 @@
 // Adds the demo tickets from fixtures/inbound that are missing. Never resets or changes
 // tickets that already exist, so it is safe to run at any time.
 // Run with: npm run demo:seed  (from the repo root or the server folder)
-import "dotenv/config";
+import "../env.js";
 import { prisma } from "../db.js";
 import { seedDemoData, ticketCounts } from "../demo-data.js";
 

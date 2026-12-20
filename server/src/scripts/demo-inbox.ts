@@ -2,7 +2,7 @@
 // receiveInboundMessage. Running it again with the same file creates nothing new.
 // Run with: npm run demo:inbox                  (uses fixtures/inbound/course-login.json)
 //           npm run demo:inbox -- <file.json>   (another file in fixtures/inbound)
-import "dotenv/config";
+import "../env.js";
 import { prisma } from "../db.js";
 import { loadInboundFixture, ticketCounts } from "../demo-data.js";
 import { receiveInboundMessage } from "../inbound.js";
