@@ -2,6 +2,7 @@
 // trusted-Origin check applies). Every route only returns a suggestion; none changes data.
 // Applying a suggested category goes through PATCH /api/tickets/:id (agent approval + audit).
 import { Router, type Request, type Response } from "express";
+import { log, msSince } from "../log.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AI_LIMITS, AIError, aiClassify, aiPolishDraft, aiSuggestReply, aiSummarize, buildAIInput } from "../ai/service.js";
 
@@ -19,19 +20,27 @@ class BadRequest extends Error {
 
 /** Loads the limited ticket input, runs `fn`, and answers with the result or a clear error. */
 const handle = (fn: (req: Request, input: NonNullable<Awaited<ReturnType<typeof buildAIInput>>>) => Promise<{ provider: string } & object>) => async (req: Request, res: Response) => {
+  const start = process.hrtime.bigint();
+  const action = `ai_${req.path.replace(/^\//, "").replace(/-/g, "_")}`;
+  const raw = req.params.ticketId;
+  // Technical log only: ids, timings and the result code. Never prompts, outputs or reasons.
+  const done = (result: string, extra: Record<string, unknown> = {}) =>
+    log[result === "ok" ? "info" : "warn"]("ai_action", { requestId: req.requestId, ticketId: Number(raw) || undefined, userId: req.user?.id, action, durationMs: msSince(start), result, ...extra });
   try {
-    const raw = req.params.ticketId;
     if (typeof raw !== "string" || !/^\d+$/.test(raw) || Number(raw) > 2147483647) throw new BadRequest(400, "INVALID_INPUT", "Ticket id must be a number.");
     const input = await buildAIInput(Number(raw));
     if (!input) throw new BadRequest(404, "NOT_FOUND", "Ticket not found.");
     const { provider, ...result } = await fn(req, input);
+    done("ok", { provider, messagesSent: input.messages.length, sources: (result as { sources?: { key: string; version: number }[] }).sources?.map((s) => `${s.key}@v${s.version}`) });
     res.json({ ...result, provider, mock: provider === "mock" });
   } catch (error) {
     if (error instanceof AIError) {
+      done(error.code);
       res.status(STATUS_FOR[error.code]).json({ error: error.message, code: error.code });
       return;
     }
     if (error instanceof BadRequest) {
+      done(error.code);
       res.status(error.status).json({ error: error.message, code: error.code });
       return;
     }

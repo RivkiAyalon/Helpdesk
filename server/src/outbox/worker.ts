@@ -8,6 +8,7 @@
 // - An exception or timeout means the outcome is unknown: UNKNOWN. Never resent automatically.
 // - Only an explicit "not sent, try later" from the provider is retried (with backoff).
 // - Every provider call carries the item's actionId as idempotency key.
+import { errorFields, log, msSince } from "../log.js";
 import type { MailProvider, SendResult } from "../mail/provider.js";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 
@@ -76,7 +77,26 @@ export async function processNext(prisma: PrismaClient, provider: MailProvider, 
   const opts = { ...WORKER_DEFAULTS, ...options };
   const item = await claimNext(prisma, opts);
   if (!item) return "none";
+  const start = process.hrtime.bigint();
+  const outcome = await sendClaimed(prisma, provider, opts, item).catch((error: unknown) => {
+    log.error("outbox_send", { service: "worker", action: "outbox_send", outboxId: item.id, ticketId: item.ticketId, workerId: opts.workerId, durationMs: msSince(start), result: "error", ...errorFields(error) });
+    throw error;
+  });
+  // Technical log: ids, attempt, timing and result. Never the recipient address or the body.
+  log[outcome === "sent" ? "info" : "warn"]("outbox_send", {
+    service: "worker", action: "outbox_send",
+    outboxId: item.id,
+    ticketId: item.ticketId,
+    attempt: item.attempts,
+    provider: provider.name,
+    workerId: opts.workerId,
+    durationMs: msSince(start),
+    result: outcome,
+  });
+  return outcome;
+}
 
+async function sendClaimed(prisma: PrismaClient, provider: MailProvider, opts: typeof WORKER_DEFAULTS & WorkerOptions, item: Claimed): Promise<ProcessOutcome> {
   let result: SendResult;
   try {
     result = await withTimeout(provider.send({ to: item.toEmail, subject: item.subject, body: item.body, idempotencyKey: item.actionId }), opts.sendTimeoutMs);
@@ -142,6 +162,7 @@ export async function sweepStale(prisma: PrismaClient, options: Pick<WorkerOptio
     WHERE status = 'SENDING' AND "claimedAt" < now() - make_interval(secs => ${leaseMs / 1000}) ${ticketFilter}
     RETURNING id, "ticketId"`;
   if (stale.length > 0) {
+    log.warn("outbox_sweep", { service: "worker", action: "outbox_sweep", result: "stale_to_unknown", count: stale.length, outboxIds: stale.map((x) => x.id), leaseMs });
     await prisma.auditEvent.createMany({
       data: stale.map((s) => ({ ticketId: s.ticketId, action: "REPLY_SEND_UNKNOWN", actorType: "SYSTEM" as const, details: { outboxId: s.id, error: STALE_ERROR } })),
     });

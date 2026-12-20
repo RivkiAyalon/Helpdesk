@@ -7,6 +7,7 @@ import { createServer } from "node:http";
 import os from "node:os";
 import { isTestEnv } from "./env.js";
 import { prisma } from "./db.js";
+import { errorFields, log, setLogService } from "./log.js";
 import { mailProviderFromEnv } from "./mail/provider.js";
 import { drain, sweepStale, WORKER_DEFAULTS } from "./outbox/worker.js";
 
@@ -14,10 +15,12 @@ const POLL_MS = Number(process.env.WORKER_POLL_MS ?? 2000);
 const once = process.argv.includes("--once");
 const workerId = `${os.hostname()}-${process.pid}-${Math.random().toString(36).slice(2, 6)}`;
 
+setLogService("worker");
+
 async function main() {
   const provider = mailProviderFromEnv(); // throws unless MAIL_MODE=mock
   const db = (await prisma.$queryRaw<{ db: string }[]>`SELECT current_database() AS db`)[0].db;
-  console.log(`Outbox worker ${workerId}: MAIL_MODE=${provider.name}, database ${db}${isTestEnv ? " (TEST)" : ""}, ${once ? "once" : `polling every ${POLL_MS} ms`}.`);
+  log.info("worker_start", { workerId, mailMode: provider.name, database: db, testMode: isTestEnv, mode: once ? "once" : "poll", pollMs: POLL_MS });
 
   let stopping = false;
   let lastPollAt: Date | null = null;
@@ -26,7 +29,7 @@ async function main() {
     process.on(signal, () => {
       if (stopping) process.exit(1);
       stopping = true;
-      console.log("Stopping after the current item…");
+      log.info("worker_stopping", { workerId, signal });
     });
   }
 
@@ -36,27 +39,27 @@ async function main() {
         const ok = req.url === "/health";
         res.writeHead(ok ? 200 : 404, { "Content-Type": "application/json" });
         res.end(JSON.stringify(ok ? { status: "ok", workerId, mailMode: provider.name, lastPollAt, totals } : { error: "Not found." }));
-      }).listen(port, () => console.log(`Health check on http://localhost:${port}/health`))
+      }).listen(port, () => log.info("worker_health_listening", { workerId, port }))
     : undefined;
 
-  console.log(`Swept at start: ${await sweepStale(prisma)} stale SENDING item(s) marked UNKNOWN (lease ${WORKER_DEFAULTS.leaseMs / 1000} s).`);
+  log.info("worker_start_sweep", { workerId, staleToUnknown: await sweepStale(prisma), leaseMs: WORKER_DEFAULTS.leaseMs });
   do {
     lastPollAt = new Date();
     const result = await drain(prisma, provider, { workerId });
     for (const key of Object.keys(totals) as (keyof typeof totals)[]) totals[key] += result[key];
     if (result.sent + result.failed + result.retry + result.unknown + result.swept > 0) {
-      console.log(`sent ${result.sent}, failed ${result.failed}, retry later ${result.retry}, unknown ${result.unknown}, stale→unknown ${result.swept}`);
+      log.info("worker_pass", { workerId, sent: result.sent, failed: result.failed, retry: result.retry, unknown: result.unknown, staleToUnknown: result.swept });
     }
     if (!once && !stopping) await new Promise((r) => setTimeout(r, POLL_MS));
   } while (!once && !stopping);
 
   health?.close();
-  console.log(`Worker stopped. Totals: ${JSON.stringify(totals)}`);
+  log.info("worker_stop", { workerId, totals });
 }
 
 main()
   .catch((error) => {
-    console.error(`Worker stopped: ${error instanceof Error ? error.message : error}`);
+    log.error("worker_failed", { workerId, ...errorFields(error) });
     process.exitCode = 1;
   })
   .finally(() => prisma.$disconnect());

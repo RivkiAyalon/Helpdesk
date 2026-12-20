@@ -25,6 +25,7 @@ npm workspaces monorepo:
 │   └── vite.config.ts       Tailwind plugin; dev: port 5173, /api → :3000; `--mode test`: CLIENT_PORT / API_URL from server/.env.test
 ├── server/                  Express 5 + TypeScript (ESM, run with tsx)
 │   ├── src/env.ts           Loads server/.env, or server/.env.test in test mode, and guards the test database
+│   ├── src/log.ts           Structured JSON logs (log.info/warn/error), redaction, request ids; see docs/logging.md
 │   ├── src/app.ts           Express app: /api/health, /api/me, and the users and tickets routers (no listen)
 │   ├── src/index.ts         Starts the app on PORT
 │   ├── src/routes/tickets.ts /api/tickets: list, stats, details, PATCH (requireAuth)
@@ -95,6 +96,8 @@ Run from the repo root:
 - Tailwind CSS v4: no `tailwind.config.js`; configured via `@tailwindcss/vite` and `@import "tailwindcss"` in `src/index.css`.
 - Forms use React Hook Form with Zod: define a `z.object` schema, `useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) })`, `noValidate` on the `<form>`, and server errors via `setError('root.server', …)`. See `LoginPage.tsx`.
 - Never commit `.env` files. Add new variables to `server/.env.example` (and `server/.env.test.example` if tests need them).
+- **Audit events vs logs** (`docs/logging.md`): business changes are `audit_events` rows, written in the same transaction as the change and shown as ticket history. Technical facts (requests, timings, results, errors) go to `log.*` from `src/log.ts`, never to `audit_events`. Don't write audit rows for AI calls, page loads or rejected requests.
+- **Logging rules:** use `log.info/warn/error(event, fields)`, never `console.*`. Log ids, enums, counts, durations and result codes. **Never** log secrets, cookies, headers, query strings, message, draft or AI text, subjects or email addresses. `sanitize` redacts sensitive keys and scrubs secret values anyway, but don't rely on it. For errors use `errorFields(error)`; pass `{ message: false }` when the error may echo customer text (AI, inbound). Every request already gets `req.requestId` and an `http_request` line; include `requestId` and `ticketId` in action logs. Tests capture logs with `captureLogs()` (`server/tests/logging.test.ts`).
 - Load env with `import "./env.js"` (or `"../env.js"`), never `import "dotenv/config"`: `db.ts` and `auth.ts` already import it, so the Prisma client and Better Auth always see the right file.
 
 ## Tests and the test database

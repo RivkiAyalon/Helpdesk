@@ -1,3 +1,4 @@
+import { errorFields, log, msSince } from "./log.js";
 import type { Prisma, PrismaClient, TicketCategory, TicketStatus } from "./generated/prisma/client.js";
 
 /** One email received from a provider (webhook payload, or a fixture file in demos). */
@@ -59,6 +60,17 @@ export async function receiveInboundMessage(
   prisma: PrismaClient,
   config: InboundMessageConfig,
 ): Promise<ReceiveResult> {
+  const start = process.hrtime.bigint();
+  const result = await receive(prisma, config).catch((error: unknown) => {
+    log.error("inbound_receive", { action: "inbound_receive", provider: config.provider, durationMs: msSince(start), result: "error", ...errorFields(error, { message: false }) }); // may contain the sender address
+    throw error;
+  });
+  // Technical log: ids and the outcome only. Never the sender's address, subject or body.
+  log.info("inbound_receive", { action: "inbound_receive", ticketId: result.ticketId, parentTicketId: result.parentTicketId, provider: config.provider, durationMs: msSince(start), result: result.outcome });
+  return result;
+}
+
+async function receive(prisma: PrismaClient, config: InboundMessageConfig): Promise<ReceiveResult> {
   const email = normalize(config);
   const key = { provider: email.provider, externalMessageId: email.messageId };
 

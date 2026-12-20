@@ -1,6 +1,7 @@
 // Runs AI provider calls safely: limited input, a timeout, validated output, and clear errors.
 // AI only suggests. Nothing here writes to the database, so a failure can't block manual work.
 import { prisma } from "../db.js";
+import { errorFields, log } from "../log.js";
 import { findRelevantKb, MAX_KB_ARTICLES } from "../kb.js";
 import type { TicketCategory } from "../generated/prisma/client.js";
 import { aiProviderFor, type AIProvider, type AITicketInput, type Cited, type ClassifyResult, type SummaryResult, type TextResult } from "./provider.js";
@@ -80,7 +81,7 @@ async function call<T>(fn: () => Promise<T>): Promise<T> {
     ]);
   } catch (error) {
     if (error instanceof AIError) throw error;
-    console.error("AI provider error:", error);
+    log.warn("ai_provider_error", errorFields(error, { message: false })); // provider errors may echo the prompt
     throw new AIError("AI_UNAVAILABLE", "The AI provider failed.");
   } finally {
     clearTimeout(timer);

@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { Router, type Request, type Response } from "express";
 import { prisma } from "../db.js";
 import type { Prisma } from "../generated/prisma/client.js";
+import { log, msSince } from "../log.js";
 import { requireAuth } from "../middleware/auth.js";
 
 export const MAX_DRAFT_LENGTH = 20_000;
@@ -79,14 +80,33 @@ async function openTicket(db: Prisma.TransactionClient | typeof prisma, ticketId
 }
 
 /** Wraps a handler: DraftError → JSON error; anything else goes to the app's error handler. */
-const handle = (fn: (req: Request, res: Response) => Promise<void>) => async (req: Request, res: Response) => {
+/**
+ * Wraps a handler: DraftError → JSON error; anything else goes to the app's error handler.
+ * Logs one technical line per action (ids, duration, result code; never the draft text).
+ * A handler can set res.locals.logResult (e.g. "replayed") to refine "ok".
+ */
+const handle = (action: string, fn: (req: Request, res: Response) => Promise<void>) => async (req: Request, res: Response) => {
+  const start = process.hrtime.bigint();
+  const done = (result: string) =>
+    log[result.startsWith("ok") || result === "created" || result === "replayed" ? "info" : "warn"]("draft_action", {
+      requestId: req.requestId,
+      ticketId: Number(req.params.ticketId) || undefined,
+      draftId: Number(req.params.draftId) || (typeof res.locals.logDraftId === "number" ? res.locals.logDraftId : undefined),
+      userId: req.user?.id,
+      action,
+      durationMs: msSince(start),
+      result,
+    });
   try {
     await fn(req, res);
+    done(typeof res.locals.logResult === "string" ? res.locals.logResult : "ok");
   } catch (error) {
     if (error instanceof DraftError) {
+      done(error.code);
       res.status(error.status).json({ error: error.message, code: error.code });
       return;
     }
+    done("error");
     throw error;
   }
 };
@@ -97,7 +117,7 @@ draftsRouter.use(requireAuth);
 /** GET: all drafts of the ticket (drafts and approved ones), newest first. */
 draftsRouter.get(
   "/",
-  handle(async (req, res) => {
+  handle("draft_list", async (req, res) => {
     const ticketId = intParam(req.params.ticketId, "Ticket id");
     if (!(await prisma.ticket.findUnique({ where: { id: ticketId }, select: { id: true } }))) {
       throw new DraftError(404, "NOT_FOUND", "Ticket not found.");
@@ -110,11 +130,12 @@ draftsRouter.get(
 /** POST { body }: save a new draft. The ticket must not be closed. */
 draftsRouter.post(
   "/",
-  handle(async (req, res) => {
+  handle("draft_create", async (req, res) => {
     const ticketId = intParam(req.params.ticketId, "Ticket id");
     const body = draftText(readBody(req, ["body"]).body);
     await openTicket(prisma, ticketId);
     const draft = await prisma.draft.create({ data: { ticketId, body, authorId: req.user!.id }, select: draftSelect });
+    res.locals.logDraftId = draft.id;
     res.status(201).json({ draft });
   }),
 );
@@ -122,7 +143,7 @@ draftsRouter.post(
 /** PATCH { body, version }: edit a draft that isn't approved yet (409 if someone saved first). */
 draftsRouter.patch(
   "/:draftId",
-  handle(async (req, res) => {
+  handle("draft_update", async (req, res) => {
     const ticketId = intParam(req.params.ticketId, "Ticket id");
     const draftId = intParam(req.params.draftId, "Draft id");
     const input = readBody(req, ["body", "version"]);
@@ -146,7 +167,7 @@ draftsRouter.patch(
 /** GET .../preview: the email as it would be sent; recipient and subject come from the ticket. */
 draftsRouter.get(
   "/:draftId/preview",
-  handle(async (req, res) => {
+  handle("draft_preview", async (req, res) => {
     const ticketId = intParam(req.params.ticketId, "Ticket id");
     const draftId = intParam(req.params.draftId, "Draft id");
     const draft = await prisma.draft.findFirst({ where: { id: draftId, ticketId }, select: draftSelect });
@@ -183,7 +204,7 @@ async function previousApproval(actionId: string, hash: string) {
  */
 draftsRouter.post(
   "/:draftId/approve",
-  handle(async (req, res) => {
+  handle("draft_approve", async (req, res) => {
     const ticketId = intParam(req.params.ticketId, "Ticket id");
     const draftId = intParam(req.params.draftId, "Draft id");
     const input = readBody(req, ["actionId", "body"]);
@@ -197,6 +218,7 @@ draftsRouter.post(
 
     const earlier = await previousApproval(actionId, hash);
     if (earlier) {
+      res.locals.logResult = "replayed";
       res.status(200).json({ ...earlier, replayed: true });
       return;
     }
@@ -230,12 +252,14 @@ draftsRouter.post(
         await tx.ticket.update({ where: { id: ticketId }, data: { updatedAt: new Date() } });
         return { message, outbox, draft: await tx.draft.findUniqueOrThrow({ where: { id: draftId }, select: draftSelect }) };
       });
+      res.locals.logResult = "created";
       res.status(201).json({ ...result, replayed: false });
     } catch (error) {
       // A concurrent request with the same action id may have won (unique actionId, or the
       // draft already approved by it). If it committed the same content, this is a replay.
       const winner = await previousApproval(actionId, hash);
       if (winner) {
+        res.locals.logResult = "replayed";
         res.status(200).json({ ...winner, replayed: true });
         return;
       }

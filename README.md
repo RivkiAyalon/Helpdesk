@@ -246,6 +246,14 @@ Checked in Chrome on the test stack:
 - suggest and polish going into the editor only as unsaved text;
 - AI errors shown inline while a manual save still worked.
 
+### Audit history and technical logs
+
+Two kinds of record are kept apart, as described in **[docs/logging.md](docs/logging.md)**:
+- **Ticket history** (audit events) records who changed what, and is kept forever.
+- **Technical logs** are JSON lines from the server and the worker. Each line has a request id (also returned in the `X-Request-Id` header), the ticket id, the action, its duration and its result.
+
+Logs never contain passwords, secrets, cookies, message or draft text, or customer email addresses. `server/tests/logging.test.ts` (12 tests) plants all of these into real requests and checks that none reaches a log line. It also checks that a failed AI call, a refused approval or a failed send keeps the draft or reply text, and that every error code has a Hebrew message in the client.
+
 ### Sending: the outbox worker
 
 `npm run worker` is a separate process that sends outbox items. With `MAIL_MODE=mock`, the only mode, it sends **no email**: a mock provider returns a fake id, which is saved on the message once the mock confirms. An item is marked as being sent *before* the provider is called, so after a crash nothing is sent again on its own. Such an item becomes "unknown" and waits for an admin.

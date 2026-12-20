@@ -1,6 +1,7 @@
 import { Router, type Request } from "express";
 import { prisma } from "../db.js";
 import type { Prisma, TicketCategory, TicketStatus } from "../generated/prisma/client.js";
+import { log, msSince } from "../log.js";
 import { requireAuth } from "../middleware/auth.js";
 
 const STATUSES: readonly TicketStatus[] = ["OPEN", "RESOLVED", "CLOSED"];
@@ -239,6 +240,19 @@ ticketsRouter.patch("/:id", async (req, res) => {
   }
 
   const actorUserId = req.user!.id;
+  const start = process.hrtime.bigint();
+  // Technical log; the business record of the change is the audit event written below.
+  const done = (result: string) =>
+    log[result === "ok" ? "info" : "warn"]("ticket_action", {
+      requestId: req.requestId,
+      ticketId: id,
+      userId: actorUserId,
+      action: "ticket_update",
+      fields: [status !== undefined && "status", category !== undefined && "category"].filter(Boolean),
+      viaAI: categorySource === "AI_SUGGESTION" || undefined,
+      durationMs: msSince(start),
+      result,
+    });
   try {
     await prisma.$transaction(async (tx) => {
       const current = await tx.ticket.findUnique({ where: { id }, select: { status: true, category: true, version: true } });
@@ -273,12 +287,14 @@ ticketsRouter.patch("/:id", async (req, res) => {
     });
   } catch (error) {
     if (error instanceof PatchError) {
+      done(error.code);
       res.status(error.status).json({ error: error.message, code: error.code, ...(error.currentVersion !== undefined && { currentVersion: error.currentVersion }) });
       return;
     }
     throw error;
   }
 
+  done("ok");
   const ticket = await prisma.ticket.findUnique({ where: { id }, select: ticketDetailSelect });
   res.json({ ticket });
 });
