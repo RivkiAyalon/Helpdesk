@@ -63,6 +63,7 @@ Run from the repo root:
 - Enum values in the schema are UPPER_SNAKE (`OPEN`, `REFUND_REQUEST`, `ADMIN`).
 - React Router is v8 in declarative mode: import from `react-router` (not `react-router-dom`).
 - Tailwind CSS v4: no `tailwind.config.js`; configured via `@tailwindcss/vite` and `@import "tailwindcss"` in `src/index.css`.
+- Forms use React Hook Form with Zod: define a `z.object` schema, `useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) })`, `noValidate` on the `<form>`, and server errors via `setError('root.server', …)`. See `LoginPage.tsx`.
 - Never commit `.env` files. Add new variables to `server/.env.example`.
 - Auth is Better Auth, mounted at `/api/auth/*splat` **before** `express.json()`. Public sign-up is disabled; users are created server-side via `createUserWithPassword` in `src/users.ts`. Get the current user in a route with `auth.api.getSession({ headers: fromNodeHeaders(req.headers) })`.
 - Better Auth owns the `User`, `Session`, `Account`, `Verification` models: keep their field names. Passwords live in `Account.password` (providerId `credential`), not on `User`.
