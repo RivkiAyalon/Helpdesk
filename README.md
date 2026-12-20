@@ -148,7 +148,7 @@ Working with an AI agent still needs a person to check its output against the re
 ## Known issues and incomplete parts
 
 - **Only login is built so far.** Email/password login, sign-out, the seed scripts and an admin-only Users page (heading only) work. User management, tickets, AI features, email and the dashboard ([implementation-plan.md](implementation-plan.md)) are not built yet.
-- **API routes are not protected yet.** Pages check the user's role in the browser, but there is no server-side auth middleware, and `/` doesn't redirect signed-out users.
+- **Signed-out users can still open `/`.** The API is protected (sign-in required, admin-only routes return 403 to agents), but only the Users page redirects signed-out users in the browser.
 - **Notifier on Windows needs Git's `bin` folder in `PATH`.** The plugin's Stop hook runs through `sh`; without it, no notification appears.
 - **Notifications don't show while Windows "Do not disturb" is on.**
 - **The database passwords are for local development only.** `compose.yaml` and `server/.env.example` use `postgres` / `postgres`. Real deployments must use their own credentials.

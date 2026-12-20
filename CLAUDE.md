@@ -22,7 +22,8 @@ npm workspaces monorepo:
 │   ├── src/pages/           One component per page
 │   └── vite.config.ts       Tailwind plugin; proxies /api → http://localhost:3000
 ├── server/                  Express 5 + TypeScript (ESM, run with tsx)
-│   ├── src/index.ts         App entry; GET /api/health checks the database
+│   ├── src/index.ts         App entry and routes (/api/health, /api/me, /api/users)
+│   ├── src/middleware/auth.ts requireAuth, requireAdmin, requireTrustedOrigin
 │   ├── src/db.ts            Shared PrismaClient (PrismaPg driver adapter)
 │   ├── src/auth.ts          Better Auth config (email/password, optional Google, roles, DB sessions)
 │   ├── src/users.ts         createUserWithPassword: the only way accounts are created
@@ -75,12 +76,18 @@ Better Auth with database sessions (session cookie, rows in `Session`). Config i
 **Server**
 - Mounted at `app.all("/api/auth/*splat", toNodeHandler(auth))` **before** `express.json()`, which would otherwise consume the request body.
 - Current user in a route: `const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) })` (`fromNodeHeaders` from `better-auth/node`); `null` means not signed in. Use the exported `Session` type from `auth.ts`.
-- Not built yet: there is **no** auth middleware, so every non-auth `/api` route is public until the Phase 2 middleware task is done. Return 401 for no session and 403 for the wrong role.
+- Middleware in `src/middleware/auth.ts`:
+  - `requireAuth`: 401 without a valid session. Loads the user (`id`, `name`, `email`, `role`) **from the database** into `req.user`, so a role change applies on the next request.
+  - `requireAdmin`: 403 unless `req.user.role === "ADMIN"`. Always put it after `requireAuth`.
+  - `requireTrustedOrigin`: mounted on all of `/api` after the Better Auth handler. Returns 403 for POST/PUT/PATCH/DELETE unless `Origin` exactly equals `CLIENT_ORIGIN` (it fails closed if that is unset). GET is not checked, so GET routes must never change data. Better Auth checks `/api/auth` itself via `trustedOrigins`.
+- Protect every new route: `app.get("/api/x", requireAuth, handler)`; admin-only: `requireAuth, requireAdmin`.
+- **Never trust a role from the client** (body, query, headers or the client's session copy). Authorise only with `req.user.role`.
+- Routes so far: `GET /api/me` (any signed-in user, returns `{ user }`) and `GET /api/users` (admin only, returns `{ users }` with `id`, `name`, `email`, `role`, `createdAt`; never password fields).
 
 **Users and roles**
 - No public sign-up (`disableSignUp: true`; `POST /api/auth/sign-up/email` returns 400). Every account is created server-side with `createUserWithPassword` in `src/users.ts` (used by `db:seed-admin`, `seed:agent`, `user:create`, and the future user API). It sets `emailVerified: true`, which Google auto-linking relies on.
 - `createUserWithPassword` writes the user and its credential account in **one transaction** via `runWithTransaction` from `@better-auth/core/context` (an explicit server dependency; keep its version equal to `better-auth`). This only rolls back because the Prisma adapter has `transaction: true` in `auth.ts`; without it writes apply one by one. If the email exists it throws `UserExistsError` and changes nothing; seed scripts catch that to stay idempotent.
-- Roles are `ADMIN` and `AGENT` (`User.role`, default `AGENT`), declared as a Better Auth `additionalFields` entry with `input: false`, so clients can never set their own role. Read it server-side from `session.user.role`. Role-based access control is not built yet.
+- Roles are `ADMIN` and `AGENT` (`User.role`, default `AGENT`), declared as a Better Auth `additionalFields` entry with `input: false`, so clients can never set their own role. On the server, read it from `req.user.role` (set by `requireAuth`), not from the session.
 - Better Auth owns the `User`, `Session`, `Account`, `Verification` models: keep their field names. Passwords live in `Account.password` (providerId `credential`), not on `User`.
 
 **Login methods**
@@ -96,5 +103,5 @@ Better Auth with database sessions (session cookie, rows in `Session`). Config i
 - Use `authClient.useSession()`, `authClient.signIn.email()`, `authClient.signOut()`. `signIn.email` returns `{ error }` instead of throwing; `error.status === 401` means wrong email or password.
 - `session.user.role` is typed on the client via the `inferAdditionalFields` plugin in `auth-client.ts`, which repeats the server's field definition by hand (the client can't import the server's `auth` type). Change both together.
 - Sign-out gotcha: after `signOut()`, `useSession()` can still return the old session briefly. `Layout.tsx` navigates to `/login` with `state: { signedOut: true }` so `LoginPage` doesn't redirect straight back to `/`.
-- Admin-only pages: nest the route under `<Route element={<RequireAdmin />}>` in `App.tsx` (`components/RequireAdmin.tsx`). Signed-out users go to `/login` with `state: { from }`, and `LoginPage` returns them there after sign-in; agents go to `/`. This only hides UI: admin-only API routes must also check the role on the server.
+- Admin-only pages: nest the route under `<Route element={<RequireAdmin />}>` in `App.tsx` (`components/RequireAdmin.tsx`). Signed-out users go to `/login` with `state: { from }`, and `LoginPage` returns them there after sign-in; agents go to `/`. This only hides UI: the matching API routes must also use `requireAuth, requireAdmin`.
 - Not built yet: there's no guard for "any signed-in user", so `/` and other non-admin pages don't redirect signed-out users.

@@ -16,7 +16,7 @@
 
 - [x] Create login page
 - [x] Implement login API endpoint
-- [ ] Implement session-based authentication middleware
+- [x] Implement session-based authentication middleware
 - [x] Implement logout API endpoint
 - [ ] Add route protection on the frontend (redirect to login if unauthenticated)
 
@@ -24,7 +24,7 @@
 
 - [ ] Create user management page (admin only)
 - [ ] Implement create agent API endpoint
-- [ ] Implement list users API endpoint
+- [x] Implement list users API endpoint
 - [ ] Implement edit user API endpoint
 - [ ] Implement delete user API endpoint
 - [ ] Add role-based access control (admin vs agent)
