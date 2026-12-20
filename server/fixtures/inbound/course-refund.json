@@ -1,0 +1,8 @@
+{
+  "provider": "fixture",
+  "messageId": "course-refund-001",
+  "from": "refund.student@example.test",
+  "fromName": "Demo Refund Student",
+  "subject": "בקשה להחזר כספי על הקורס",
+  "body": "שלום,\nנרשמתי לקורס בטעות ואני מבקש החזר כספי. לא התחלתי ללמוד בו.\nתודה"
+}

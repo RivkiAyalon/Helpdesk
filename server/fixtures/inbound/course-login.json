@@ -1,0 +1,8 @@
+{
+  "provider": "fixture",
+  "messageId": "course-login-001",
+  "from": "student@example.test",
+  "fromName": "Demo Student",
+  "subject": "לא מצליח להיכנס לקורס",
+  "body": "שלום,\nאני מנסה להיכנס לקורס באתר ומקבל הודעת שגיאה אחרי ההתחברות. ניסיתי דפדפן אחר וזה לא עזר.\nתודה"
+}

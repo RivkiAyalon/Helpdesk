@@ -27,7 +27,10 @@ npm workspaces monorepo:
 │   ├── src/db.ts            Shared PrismaClient (PrismaPg driver adapter)
 │   ├── src/auth.ts          Better Auth config (email/password, optional Google, roles, DB sessions)
 │   ├── src/users.ts         createUserWithPassword: the only way accounts are created
-│   ├── src/scripts/         One-off scripts (prisma-test.ts, seed-admin.ts, seed-agent.ts, create-user.ts)
+│   ├── src/inbound.ts       receiveInboundMessage: inbound email → ticket + message + audit event
+│   ├── src/demo-data.ts     seedDemoData, fixture loader, ticketCounts
+│   ├── src/scripts/         One-off scripts (prisma-test, seed-admin, seed-agent, create-user, demo-inbox, demo-seed)
+│   ├── fixtures/inbound/    Demo inbound emails (JSON), provider "fixture"
 │   ├── src/generated/prisma Generated Prisma client (gitignored, do not edit)
 │   ├── prisma/schema.prisma Database schema
 │   ├── prisma/migrations/   SQL migrations (committed)
@@ -55,6 +58,8 @@ Run from the repo root:
 | `npm run db:test` | Database test: creates a ticket + message + audit event in one transaction, checks atomicity and the DB rules, then rolls back (leaves no data) |
 | `npm run db:seed-admin` | Create the first admin from `ADMIN_*` vars in `server/.env` (idempotent) |
 | `npm run seed:agent` | Create the demo agent from `SEED_AGENT_*` vars in `server/.env` (idempotent: never changes an existing user's password or role) |
+| `npm run demo:inbox [-- <file.json>]` | Receive one fixture email (default `course-login.json`) through `receiveInboundMessage`; re-running creates nothing |
+| `npm run demo:seed` | Insert the missing demo tickets (2 open, 1 resolved); never changes existing tickets |
 | `npm run user:create -- --email <e> --password <p> --name "<n>" [--role AGENT|ADMIN]` | Create a login account (stopgap until the Phase 3 user API) |
 | `npm run typecheck -w server` | Type-check the server |
 
@@ -85,6 +90,16 @@ Rules enforced by the database (migration `20261220160000_tickets_messages_audit
 - **SYSTEM audit events have no `actorUserId`** (CHECK). USER events point at a staff user. If that user is deleted, `actorUserId` becomes null.
 - A ticket can't be its own parent (CHECK), and `version >= 1`.
 - Write a ticket and its first message and audit event together: nested `create` or `prisma.$transaction`.
+
+**Inbound email** (`src/inbound.ts`)
+- `receiveInboundMessage(prisma, config)` is the one way an inbound email becomes a ticket. It creates the ticket, an INBOUND/CUSTOMER message and a SYSTEM `TICKET_CREATED` audit event in one transaction. It returns `{ ticketId, created }`.
+- It's idempotent on `provider` + `messageId` (stored as `externalMessageId`). A repeat returns the existing ticket with `created: false` and writes nothing. Concurrent duplicates are handled by catching the unique-index error (P2002). The future webhook can call it on every retry.
+- Validate untrusted input with `parseInboundMessage` first. It never accepts `initialStatus` / `initialCategory`; only trusted code (the demo seed) may set those.
+- Not handled yet: replies to an existing ticket (threading). Every new `messageId` creates a new ticket.
+
+**Demo data** (`src/demo-data.ts`, `server/fixtures/inbound/*.json`)
+- Fixtures are inbound emails with `provider: "fixture"`. `DEMO_TICKETS` maps each file to its starting status and category: `course-login-001` OPEN/general, `course-refund-001` RESOLVED/refund, `course-question-001` OPEN/general.
+- `seedDemoData` only inserts missing tickets and never updates existing ones, so changes made in the app survive re-runs. To add a demo ticket, add a fixture file and a `DEMO_TICKETS` entry. Demo tickets can't be deleted (no reset).
 - **Optimistic locking**: update with `where: { id, version }` and `data: { ..., version: { increment: 1 } }`. If no row matches (Prisma error P2025), someone else changed the ticket first.
 
 ## Authentication

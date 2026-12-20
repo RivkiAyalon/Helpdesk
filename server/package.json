@@ -15,6 +15,8 @@
     "db:test": "tsx src/scripts/prisma-test.ts",
     "db:seed-admin": "tsx src/scripts/seed-admin.ts",
     "seed:agent": "tsx src/scripts/seed-agent.ts",
+    "demo:inbox": "tsx src/scripts/demo-inbox.ts",
+    "demo:seed": "tsx src/scripts/demo-seed.ts",
     "user:create": "tsx src/scripts/create-user.ts"
   },
   "dependencies": {

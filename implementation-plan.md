@@ -51,6 +51,7 @@
 ## Phase 6: Email Integration
 
 - [ ] Set up email provider (SendGrid/Mailgun)
+- [x] Create tickets from inbound emails in one transaction, ignoring repeated messages (`receiveInboundMessage`, tested with fixture emails via `demo:inbox` and `demo:seed`)
 - [ ] Implement inbound email webhook to create tickets
 - [ ] Implement outbound email sending when an agent replies
 - [ ] Handle email threading (replies linked to existing tickets)

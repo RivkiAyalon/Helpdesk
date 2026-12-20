@@ -48,6 +48,9 @@ npm run db:migrate
 # 5. Create the login accounts (safe to run again: existing users are never changed)
 npm run db:seed-admin   # admin from ADMIN_* in server/.env
 npm run seed:agent      # demo agent from SEED_AGENT_* in server/.env
+
+# 6. Optional: add three demo tickets (safe to run again: only missing ones are added)
+npm run demo:seed
 ```
 
 There is no public sign-up. Accounts are created only by these scripts (and later by admins in the app).
@@ -99,6 +102,8 @@ Run from the project root:
 | `npm run db:test` | Database test: create a ticket, message and audit event in one transaction, check the database rules, then roll back so no data is left |
 | `npm run db:seed-admin` | Create the admin account from `ADMIN_*` in `server/.env` (does nothing if it exists) |
 | `npm run seed:agent` | Create the demo agent from `SEED_AGENT_*` in `server/.env` (does nothing if it exists) |
+| `npm run demo:inbox` | Simulate receiving the demo email `server/fixtures/inbound/course-login.json` (running it again creates nothing) |
+| `npm run demo:seed` | Add the missing demo tickets: 2 open, 1 resolved (never changes existing tickets) |
 | `npm run user:create -- --email <e> --password <p> --name "<n>" [--role AGENT\|ADMIN]` | Create another login account |
 
 ## Data model
@@ -112,6 +117,19 @@ The schema is in `server/prisma/schema.prisma`:
 | Audit events | What happened to a ticket, when, and whether a staff user or the system did it |
 
 Tickets can't be deleted. The database refuses, so close them instead.
+
+### Inbound email and demo tickets
+
+An incoming email becomes a ticket through `receiveInboundMessage`, which saves the ticket, the email and an audit event together, or none of them. The same email arriving twice (same provider and message id) is ignored, and the existing ticket is returned. The real email webhook isn't built yet. Demo emails in `server/fixtures/inbound/` stand in for it.
+
+Results on 2026-12-20:
+
+| Check | Result |
+| --- | --- |
+| `npm run demo:inbox` run twice | First run created ticket "לא מצליח להיכנס לקורס"; second run created nothing. 1 ticket, 1 message, 1 audit event ✅ |
+| Same email delivered 5 times at once | 1 ticket and 1 message; the other 4 got the existing ticket ✅ |
+| `npm run demo:seed` run twice | First run inserted the missing ticket; second inserted nothing. 3 tickets: 2 open, 1 resolved ✅ |
+| Ticket changed by hand, then `demo:seed` again | Change kept; the seed doesn't reset tickets ✅ |
 
 ## Role separation check
 

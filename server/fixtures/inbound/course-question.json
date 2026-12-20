@@ -1,0 +1,8 @@
+{
+  "provider": "fixture",
+  "messageId": "course-question-001",
+  "from": "curious.student@example.test",
+  "fromName": "Demo Curious Student",
+  "subject": "מתי מתפרסמות ההקלטות של השיעורים?",
+  "body": "שלום,\nרציתי לשאול כמה זמן אחרי השיעור ההקלטה עולה לאתר הקורס.\nתודה"
+}
