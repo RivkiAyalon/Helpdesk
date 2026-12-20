@@ -101,6 +101,32 @@ Run from the project root:
 | `npm run seed:agent` | Create the demo agent from `SEED_AGENT_*` in `server/.env` (does nothing if it exists) |
 | `npm run user:create -- --email <e> --password <p> --name "<n>" [--role AGENT\|ADMIN]` | Create another login account |
 
+## Role separation check
+
+Tested on 2026-12-20 in Chrome against the running app, with the seeded admin (`admin@example.com`) and agent (`agent@example.com`). The API calls ran from the page with the browser's own session cookie.
+
+Pages use the `RequireAuth` and `RequireAdmin` route guards. The API uses `requireAuth` and `requireAdmin` middleware, which read the role from the database.
+
+| Who | Check | Result |
+| --- | --- | --- |
+| Signed out | Open `/`, `/users` or an unknown URL | Redirected to `/login` ✅ |
+| Signed out | `GET /api/me`, `GET /api/users` | 401 ✅ |
+| Agent | Navbar after signing in | Shows "Agent", no Users link ✅ |
+| Agent | Open `/users` by typing the URL | Redirected to `/` ✅ |
+| Agent | Refresh the page on `/users` | Redirected to `/` ✅ |
+| Agent | `GET /api/users` | 403 `{"error":"Admins only."}` ✅ |
+| Admin | Open `/users` while signed out, then sign in | Returned to `/users` ✅ |
+| Admin | Navbar, click Users, refresh `/users` | Users link shown; page stays on `/users` ✅ |
+| Admin | `GET /api/users` | 200, list of users with `id, name, email, role, createdAt` only ✅ |
+| After sign-out | Sign out, press Back, open `/users` | Stays on `/login` ✅ |
+| After sign-out | `GET /api/me`, `GET /api/users` | 401 ✅ |
+
+The page guards only hide pages. The server checks are what protect the data, and an agent who changes their role in the browser still gets 403. Extra curl tests against the server:
+- A forged session cookie gets 401.
+- An agent adding `?role=ADMIN` or an `X-Role: ADMIN` header still gets 403.
+- POST/DELETE with a foreign or missing `Origin` gets 403.
+- Changing a user's role in the database takes effect on their next request, with the same session.
+
 ## Notifier
 
 Claude Code sends a desktop notification when it finishes a task, using the Agent Notifications plugin (`claude-notifications-go`).
@@ -148,7 +174,6 @@ Working with an AI agent still needs a person to check its output against the re
 ## Known issues and incomplete parts
 
 - **Only login is built so far.** Email/password login, sign-out, the seed scripts and an admin-only Users page (heading only) work. User management, tickets, AI features, email and the dashboard ([implementation-plan.md](implementation-plan.md)) are not built yet.
-- **Signed-out users can still open `/`.** The API is protected (sign-in required, admin-only routes return 403 to agents), but only the Users page redirects signed-out users in the browser.
 - **Notifier on Windows needs Git's `bin` folder in `PATH`.** The plugin's Stop hook runs through `sh`; without it, no notification appears.
 - **Notifications don't show while Windows "Do not disturb" is on.**
 - **The database passwords are for local development only.** `compose.yaml` and `server/.env.example` use `postgres` / `postgres`. Real deployments must use their own credentials.

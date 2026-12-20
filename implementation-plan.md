@@ -18,7 +18,7 @@
 - [x] Implement login API endpoint
 - [x] Implement session-based authentication middleware
 - [x] Implement logout API endpoint
-- [ ] Add route protection on the frontend (redirect to login if unauthenticated)
+- [x] Add route protection on the frontend (redirect to login if unauthenticated)
 
 ## Phase 3: User Management
 
@@ -27,7 +27,7 @@
 - [x] Implement list users API endpoint
 - [ ] Implement edit user API endpoint
 - [ ] Implement delete user API endpoint
-- [ ] Add role-based access control (admin vs agent)
+- [x] Add role-based access control (admin vs agent)
 
 ## Phase 4: Ticket CRUD
 

@@ -17,7 +17,7 @@ npm workspaces monorepo:
 ├── client/                  React 19 + TypeScript + Vite
 │   ├── src/main.tsx         Entry: BrowserRouter + Tailwind CSS import
 │   ├── src/App.tsx          Route table (React Router, declarative mode); all routes inside Layout
-│   ├── src/components/      Layout.tsx: nav bar (Users link for admins, user name, Sign out) and <Outlet />; RequireAdmin.tsx route guard
+│   ├── src/components/      Layout.tsx: nav bar (Users link for admins, user name, Sign out) and <Outlet />; RequireAuth.tsx and RequireAdmin.tsx route guards
 │   ├── src/lib/auth-client.ts Better Auth React client (authClient.useSession, signIn, signOut)
 │   ├── src/pages/           One component per page
 │   └── vite.config.ts       Tailwind plugin; proxies /api → http://localhost:3000
@@ -103,5 +103,4 @@ Better Auth with database sessions (session cookie, rows in `Session`). Config i
 - Use `authClient.useSession()`, `authClient.signIn.email()`, `authClient.signOut()`. `signIn.email` returns `{ error }` instead of throwing; `error.status === 401` means wrong email or password.
 - `session.user.role` is typed on the client via the `inferAdditionalFields` plugin in `auth-client.ts`, which repeats the server's field definition by hand (the client can't import the server's `auth` type). Change both together.
 - Sign-out gotcha: after `signOut()`, `useSession()` can still return the old session briefly. `Layout.tsx` navigates to `/login` with `state: { signedOut: true }` so `LoginPage` doesn't redirect straight back to `/`.
-- Admin-only pages: nest the route under `<Route element={<RequireAdmin />}>` in `App.tsx` (`components/RequireAdmin.tsx`). Signed-out users go to `/login` with `state: { from }`, and `LoginPage` returns them there after sign-in; agents go to `/`. This only hides UI: the matching API routes must also use `requireAuth, requireAdmin`.
-- Not built yet: there's no guard for "any signed-in user", so `/` and other non-admin pages don't redirect signed-out users.
+- Route guards in `App.tsx`: every route except `/login` sits inside `<Route element={<RequireAuth />}>`, which sends signed-out users to `/login` with `state: { from }`; `LoginPage` returns them there after sign-in. Add new pages inside it. Admin-only pages also go inside `<Route element={<RequireAdmin />}>`, which sends agents to `/`. Guards only hide UI: the matching API routes must also use `requireAuth` (and `requireAdmin`).
