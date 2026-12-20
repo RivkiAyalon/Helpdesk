@@ -34,6 +34,11 @@ function NavBar() {
 
         {isPending ? null : session ? (
           <div className="flex min-w-0 items-center gap-3">
+            {session.user.role === 'ADMIN' && (
+              <Link to="/users" className="text-sm font-medium text-slate-700 hover:underline">
+                Users
+              </Link>
+            )}
             <span className="truncate text-sm text-slate-700">{session.user.name}</span>
             <button
               type="button"

@@ -18,7 +18,10 @@ type LoginValues = z.infer<typeof loginSchema>
 export default function LoginPage() {
   const { data: session, isPending } = authClient.useSession()
   const navigate = useNavigate()
-  const justSignedOut = (useLocation().state as { signedOut?: boolean } | null)?.signedOut === true
+  const locationState = useLocation().state as { signedOut?: boolean; from?: string } | null
+  const justSignedOut = locationState?.signedOut === true
+  // Set by RequireAdmin, so signing in returns to the page that sent the user here.
+  const redirectTo = locationState?.from ?? '/'
   const form = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: { email: '', password: '' },
@@ -26,7 +29,7 @@ export default function LoginPage() {
   const { errors, isSubmitting } = form.formState
 
   // Already signed in: nothing to do here.
-  if (!isPending && session && !justSignedOut) return <Navigate to="/" replace />
+  if (!isPending && session && !justSignedOut) return <Navigate to={redirectTo} replace />
 
   async function onSubmit({ email, password }: LoginValues) {
     const { error } = await authClient.signIn.email({ email, password })
@@ -37,7 +40,7 @@ export default function LoginPage() {
       })
       return
     }
-    navigate('/', { replace: true })
+    navigate(redirectTo, { replace: true })
   }
 
   return (

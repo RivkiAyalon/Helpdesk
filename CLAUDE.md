@@ -17,7 +17,7 @@ npm workspaces monorepo:
 ├── client/                  React 19 + TypeScript + Vite
 │   ├── src/main.tsx         Entry: BrowserRouter + Tailwind CSS import
 │   ├── src/App.tsx          Route table (React Router, declarative mode); all routes inside Layout
-│   ├── src/components/      Layout.tsx: nav bar (user name + Sign out) and <Outlet />
+│   ├── src/components/      Layout.tsx: nav bar (Users link for admins, user name, Sign out) and <Outlet />; RequireAdmin.tsx route guard
 │   ├── src/lib/auth-client.ts Better Auth React client (authClient.useSession, signIn, signOut)
 │   ├── src/pages/           One component per page
 │   └── vite.config.ts       Tailwind plugin; proxies /api → http://localhost:3000
@@ -92,6 +92,7 @@ Better Auth with database sessions (session cookie, rows in `Session`). Config i
 **Client**
 - `createAuthClient()` has no `baseURL` on purpose: Vite proxies `/api` to the server, so auth calls are same-origin and the cookie is first-party. Keep it that way in production (serve the API and client from one origin).
 - Use `authClient.useSession()`, `authClient.signIn.email()`, `authClient.signOut()`. `signIn.email` returns `{ error }` instead of throwing; `error.status === 401` means wrong email or password.
-- The client isn't told about the `role` field, so `session.user.role` is untyped in React. Add Better Auth's `inferAdditionalFields` plugin before using it there.
+- `session.user.role` is typed on the client via the `inferAdditionalFields` plugin in `auth-client.ts`, which repeats the server's field definition by hand (the client can't import the server's `auth` type). Change both together.
 - Sign-out gotcha: after `signOut()`, `useSession()` can still return the old session briefly. `Layout.tsx` navigates to `/login` with `state: { signedOut: true }` so `LoginPage` doesn't redirect straight back to `/`.
-- Not built yet: there's no frontend route protection; pages other than `/login` don't redirect signed-out users.
+- Admin-only pages: nest the route under `<Route element={<RequireAdmin />}>` in `App.tsx` (`components/RequireAdmin.tsx`). Signed-out users go to `/login` with `state: { from }`, and `LoginPage` returns them there after sign-in; agents go to `/`. This only hides UI: admin-only API routes must also check the role on the server.
+- Not built yet: there's no guard for "any signed-in user", so `/` and other non-admin pages don't redirect signed-out users.
