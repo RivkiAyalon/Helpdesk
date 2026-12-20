@@ -121,7 +121,7 @@ Checked on 2026-12-20:
 | `test:setup` with the dev database URL, or a name without `_test` | Refused before connecting; dev database unchanged ✅ |
 | `npm test` with the dev database URL | Refused ✅ |
 | `test:setup` run twice | First run created `helpdesk_test`, applied 4 migrations and added 2 users and 3 demo tickets; second run changed nothing ✅ |
-| `npm test` | 3 of 3 passed (test database, health, admin sign-in, tickets, sign-out) ✅ |
+| `npm test` | 3 of 3 passed (test database, health, admin sign-in, tickets, sign-out) ✅. With the authorization tests added later, 37 of 37 |
 | `dev:test` next to `dev` | Test client sees the test tickets, dev client sees the dev tickets ✅ |
 | Dev database after all of the above | Same row counts as before (users, accounts, tickets, messages, audit events, migrations) ✅ |
 
@@ -248,6 +248,18 @@ Tested on 2026-12-20. Every test user was created and deleted through the app; n
 | Delete the new agent (cancel, then confirm) | Removed; their other open session immediately got 401; they can't sign in; no leftover accounts or sessions ✅ |
 | Deletion blocked because of assigned tickets (message shown on the page) | Explained in Hebrew; nothing deleted ✅ |
 | `npm run db:test`, in rolled-back transactions | Last admin and assigned agent blocked; deleting an agent keeps their message and history entry (author/actor cleared) and revokes the session ✅ |
+
+## Auth and permissions audit
+
+[docs/permissions-audit.md](docs/permissions-audit.md) has the findings, fixes and retest results of a focused review of sign-in, sessions, roles and origin checks. `server/tests/authz.test.ts` holds 34 negative tests:
+- no session → 401;
+- agent → 403 on admin routes;
+- a forged role in the query, headers or body changes nothing;
+- invalid, tampered, signed-out, revoked or deleted-user sessions → 401;
+- a foreign or missing `Origin` on writes → 403 with no data change;
+- public sign-up creates no account.
+
+The audit found and fixed one medium issue: Better Auth's own routes (rename, revoke sessions, sign out) accepted requests from another origin. It also fixed three small ones: stack traces in error pages, HTML 404s and the `X-Powered-By` header. All 37 tests pass.
 
 ## Role separation check
 

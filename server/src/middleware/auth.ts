@@ -55,9 +55,10 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction) {
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /**
- * CSRF protection for our own API: 403 for state-changing requests unless the Origin header
- * equals CLIENT_ORIGIN exactly. Fails closed if CLIENT_ORIGIN is not set.
- * (Better Auth checks origins on /api/auth itself, using trustedOrigins.)
+ * CSRF protection for the whole API, including Better Auth's /api/auth routes: 403 for
+ * state-changing requests unless the Origin header equals CLIENT_ORIGIN exactly. A missing
+ * Origin is refused too. Fails closed if CLIENT_ORIGIN is not set. Mounted in app.ts on
+ * /api before the Better Auth handler.
  */
 export function requireTrustedOrigin(req: Request, res: Response, next: NextFunction) {
   if (!UNSAFE_METHODS.has(req.method)) {
