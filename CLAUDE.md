@@ -24,8 +24,9 @@ npm workspaces monorepo:
 ├── server/                  Express 5 + TypeScript (ESM, run with tsx)
 │   ├── src/index.ts         App entry; GET /api/health checks the database
 │   ├── src/db.ts            Shared PrismaClient (PrismaPg driver adapter)
-│   ├── src/auth.ts          Better Auth config (email/password, DB sessions)
-│   ├── src/scripts/         One-off scripts (prisma-test.ts, seed-admin.ts)
+│   ├── src/auth.ts          Better Auth config (email/password, optional Google, roles, DB sessions)
+│   ├── src/users.ts         createUserWithPassword: the only way accounts are created
+│   ├── src/scripts/         One-off scripts (prisma-test.ts, seed-admin.ts, create-user.ts)
 │   ├── src/generated/prisma Generated Prisma client (gitignored, do not edit)
 │   ├── prisma/schema.prisma Database schema
 │   ├── prisma/migrations/   SQL migrations (committed)
@@ -65,6 +66,32 @@ Run from the repo root:
 - Tailwind CSS v4: no `tailwind.config.js`; configured via `@tailwindcss/vite` and `@import "tailwindcss"` in `src/index.css`.
 - Forms use React Hook Form with Zod: define a `z.object` schema, `useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) })`, `noValidate` on the `<form>`, and server errors via `setError('root.server', …)`. See `LoginPage.tsx`.
 - Never commit `.env` files. Add new variables to `server/.env.example`.
-- Auth is Better Auth, mounted at `/api/auth/*splat` **before** `express.json()`. Public sign-up is disabled; users are created server-side via `createUserWithPassword` in `src/users.ts`. Get the current user in a route with `auth.api.getSession({ headers: fromNodeHeaders(req.headers) })`.
+
+## Authentication
+
+Better Auth with database sessions (session cookie, rows in `Session`). Config in `server/src/auth.ts`, React client in `client/src/lib/auth-client.ts`.
+
+**Server**
+- Mounted at `app.all("/api/auth/*splat", toNodeHandler(auth))` **before** `express.json()`, which would otherwise consume the request body.
+- Current user in a route: `const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) })` (`fromNodeHeaders` from `better-auth/node`); `null` means not signed in. Use the exported `Session` type from `auth.ts`.
+- Not built yet: there is **no** auth middleware, so every non-auth `/api` route is public until the Phase 2 middleware task is done. Return 401 for no session and 403 for the wrong role.
+
+**Users and roles**
+- No public sign-up (`disableSignUp: true`). Every account is created server-side with `createUserWithPassword` in `src/users.ts` (used by `db:seed-admin`, `user:create`, and the future user API). It sets `emailVerified: true`, which Google auto-linking relies on.
+- Roles are `ADMIN` and `AGENT` (`User.role`, default `AGENT`), declared as a Better Auth `additionalFields` entry with `input: false`, so clients can never set their own role. Read it server-side from `session.user.role`. Role-based access control is not built yet.
 - Better Auth owns the `User`, `Session`, `Account`, `Verification` models: keep their field names. Passwords live in `Account.password` (providerId `credential`), not on `User`.
-- Login methods: email/password for everyone; Google is optional (only when `GOOGLE_CLIENT_ID`/`SECRET` are set), cannot create users (`disableSignUp`), and auto-links to the existing user with the same email. Each login method is one `Account` row; `GET /api/auth/list-accounts` shows them.
+
+**Login methods**
+- Email/password for everyone. Google is optional (only when `GOOGLE_CLIENT_ID`/`SECRET` are set), cannot create users (`disableSignUp`), and auto-links to the existing user with the same email (`allowDifferentEmails: false`). Each login method is one `Account` row; `GET /api/auth/list-accounts` shows them.
+
+**Environment (`server/.env`)**
+- `BETTER_AUTH_SECRET` (32+ random characters) and `BETTER_AUTH_URL` (the server URL, `http://localhost:3000`).
+- `CLIENT_ORIGIN` (`http://localhost:5173`) becomes `trustedOrigins`. If it is missing or wrong, sign-in requests from the browser are rejected (403).
+- `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` for `npm run db:seed-admin`; `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` optional.
+
+**Client**
+- `createAuthClient()` has no `baseURL` on purpose: Vite proxies `/api` to the server, so auth calls are same-origin and the cookie is first-party. Keep it that way in production (serve the API and client from one origin).
+- Use `authClient.useSession()`, `authClient.signIn.email()`, `authClient.signOut()`. `signIn.email` returns `{ error }` instead of throwing; `error.status === 401` means wrong email or password.
+- The client isn't told about the `role` field, so `session.user.role` is untyped in React. Add Better Auth's `inferAdditionalFields` plugin before using it there.
+- Sign-out gotcha: after `signOut()`, `useSession()` can still return the old session briefly. `Layout.tsx` navigates to `/login` with `state: { signedOut: true }` so `LoginPage` doesn't redirect straight back to `/`.
+- Not built yet: there's no frontend route protection; pages other than `/login` don't redirect signed-out users.
