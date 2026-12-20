@@ -1,0 +1,10 @@
+{
+  "provider": "fixture",
+  "messageId": "course-login-reply-001",
+  "from": "student@example.test",
+  "fromName": "Demo Student",
+  "subject": "Re: לא מצליח להיכנס לקורס",
+  "inReplyTo": "<course-login-001>",
+  "references": ["<course-login-001>"],
+  "body": "עדכון: ניקיתי את המטמון בדפדפן וזה עדיין לא עובד.\nמצרף צילום מסך של השגיאה."
+}

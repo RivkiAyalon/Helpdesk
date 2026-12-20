@@ -42,7 +42,7 @@ export type TicketDetail = TicketSummary & {
   auditEvents: {
     id: number
     action: string
-    details: { from?: string; to?: string } | null
+    details: { from?: string; to?: string; followUpOf?: number } | null
     actorType: 'USER' | 'SYSTEM'
     createdAt: string
     actorUser: UserRef | null
@@ -94,7 +94,9 @@ export function actionLabel(event: Pick<TicketDetail['auditEvents'][number], 'ac
   const { from, to } = event.details ?? {}
   switch (event.action) {
     case 'TICKET_CREATED':
-      return 'הפנייה נוצרה'
+      return event.details?.followUpOf ? `הפנייה נוצרה כהמשך לפנייה הסגורה #${event.details.followUpOf}` : 'הפנייה נוצרה'
+    case 'REPLY_RECEIVED':
+      return 'התקבלה תגובה מהפונה'
     case 'STATUS_CHANGED':
       return `הסטטוס שונה מ"${label(STATUS_LABELS, from)}" ל"${label(STATUS_LABELS, to)}"`
     case 'CATEGORY_CHANGED':

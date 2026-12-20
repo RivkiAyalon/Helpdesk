@@ -1,0 +1,8 @@
+{
+  "provider": "fixture",
+  "messageId": "course-login-subject-only-001",
+  "from": "student@example.test",
+  "fromName": "Demo Student",
+  "subject": "Re: לא מצליח להיכנס לקורס",
+  "body": "שלום שוב, עדיין לא הצלחתי להיכנס. (מייל חדש, לא תשובה לשרשור)"
+}

@@ -55,7 +55,7 @@
 - [x] Create tickets from inbound emails in one transaction, ignoring repeated messages (`receiveInboundMessage`, tested with fixture emails via `demo:inbox` and `demo:seed`)
 - [ ] Implement inbound email webhook to create tickets
 - [ ] Implement outbound email sending when an agent replies
-- [ ] Handle email threading (replies linked to existing tickets)
+- [x] Handle email threading (replies linked to existing tickets): in `receiveInboundMessage`, by reply headers + same sender; replies to closed tickets become follow-ups. Tested with fixtures; the webhook still has to call it
 
 ## Phase 7: Dashboard
 

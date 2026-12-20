@@ -1,0 +1,10 @@
+{
+  "provider": "fixture",
+  "messageId": "course-login-other-sender-001",
+  "from": "someone.else@example.test",
+  "fromName": "Another Student",
+  "subject": "Re: לא מצליח להיכנס לקורס",
+  "inReplyTo": "<course-login-001>",
+  "references": ["<course-login-001>"],
+  "body": "גם לי יש את אותה בעיה בכניסה לקורס."
+}

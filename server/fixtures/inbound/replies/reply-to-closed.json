@@ -1,0 +1,10 @@
+{
+  "provider": "fixture",
+  "messageId": "course-refund-reply-001",
+  "from": "refund.student@example.test",
+  "fromName": "Demo Refund Student",
+  "subject": "Re: בקשה להחזר כספי על הקורס",
+  "inReplyTo": "<course-refund-001>",
+  "references": "<course-refund-001>",
+  "body": "שלום,\nעברו שבועיים וההחזר עדיין לא הגיע לחשבון שלי. אפשר לבדוק?"
+}

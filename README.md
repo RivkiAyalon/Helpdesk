@@ -164,6 +164,17 @@ Tickets can't be deleted. The database refuses, so close them instead.
 
 An incoming email becomes a ticket through `receiveInboundMessage`, which saves the ticket, the email and an audit event together, or none of them. The same email arriving twice (same provider and message id) is ignored, and the existing ticket is returned. The real email webhook isn't built yet. Demo emails in `server/fixtures/inbound/` stand in for it.
 
+**Replies** are recognised only by the email's reply headers (In-Reply-To / References naming a message we already have) **and** the same sender address:
+
+| Reply | What happens | Example fixture (`server/fixtures/inbound/replies/`) |
+| --- | --- | --- |
+| Same sender, ticket not closed | Added to the ticket's conversation; the status stays as it is (a resolved ticket isn't reopened) | `reply-same-sender.json` |
+| Same sender, ticket closed | A new open ticket, linked to the closed one as its follow-up ("המשך של" / "פניות המשך" on the ticket pages) | `reply-to-closed.json` |
+| Different sender | Never added to someone else's ticket: it becomes a separate ticket | `reply-different-sender.json` |
+| Same sender and similar subject, but no reply headers | A new ticket; a matching subject alone isn't enough | `reply-subject-only.json` |
+
+`server/tests/inbound-threading.test.ts` covers these four cases on the test database (11 tests). It also checks that a duplicate or concurrent delivery is stored once, that References alone is enough, that a later reply to a follow-up joins the follow-up, and that someone else's message id in References is skipped. Each run adds about 20 tickets to `helpdesk_test`, because tickets can't be deleted and every test uses its own unique ids.
+
 Results on 2026-12-20:
 
 | Check | Result |

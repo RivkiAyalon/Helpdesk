@@ -86,6 +86,18 @@ function TicketView({ ticket, onChange }: { ticket: TicketDetail; onChange: (tic
               </dd>
             </>
           )}
+          {ticket.followUps.length > 0 && (
+            <>
+              <dt className="text-muted-foreground">פניות המשך</dt>
+              <dd className="flex flex-col">
+                {ticket.followUps.map((f) => (
+                  <Link key={f.id} to={`/tickets/${f.id}`} className="text-blue-700 hover:underline">
+                    #{f.id} {f.subject}
+                  </Link>
+                ))}
+              </dd>
+            </>
+          )}
         </dl>
         <TicketControls ticket={ticket} onChange={onChange} />
       </header>

@@ -117,10 +117,15 @@ Rules enforced by the database (migration `20261220160000_tickets_messages_audit
 - **Optimistic locking**: update with `updateMany({ where: { id, version }, data: { ..., version: { increment: 1 } } })` and check `count`: 0 means someone else changed the ticket first (answer 409). See `PATCH /api/tickets/:id`.
 
 **Inbound email** (`src/inbound.ts`)
-- `receiveInboundMessage(prisma, config)` is the one way an inbound email becomes a ticket. It creates the ticket, an INBOUND/CUSTOMER message and a SYSTEM `TICKET_CREATED` audit event in one transaction. It returns `{ ticketId, created }`.
+- `receiveInboundMessage(prisma, config)` is the one way an inbound email enters the system: a new ticket, or a reply added to an existing one, always in one transaction. It returns `{ ticketId, outcome, created, parentTicketId? }`, where `outcome` is `CREATED` / `THREADED` / `FOLLOW_UP` / `DUPLICATE` and `created` means a new ticket was made.
 - It's idempotent on `provider` + `messageId` (stored as `externalMessageId`). A repeat returns the existing ticket with `created: false` and writes nothing. Concurrent duplicates are handled by catching the unique-index error (P2002). The future webhook can call it on every retry.
 - Validate untrusted input with `parseInboundMessage` first. It never accepts `initialStatus` / `initialCategory`; only trusted code (the demo seed) may set those.
-- Not handled yet: replies to an existing ticket (threading). Every new `messageId` creates a new ticket.
+- **Reply threading** (`config.inReplyTo`, `config.references` as a string or list; ids are compared without `<>`):
+  - A reply joins a ticket **only** if In-Reply-To or References names a message id we stored (`externalMessageId`, any provider) **and** the sender equals that ticket's `requesterEmail` (case-insensitive). In-Reply-To is tried first, then References newest-first, at most 20. **A similar subject is never enough.**
+  - Matched ticket not CLOSED → `THREADED`: an INBOUND message is added, a SYSTEM `REPLY_RECEIVED` audit event is written, and `updatedAt` is bumped. **Status and version don't change**: a resolved ticket isn't reopened, and an agent's pending edit doesn't get a 409.
+  - Matched ticket CLOSED → `FOLLOW_UP`: a new OPEN ticket (default category) with `parentTicketId` = the closed ticket, and `TICKET_CREATED` with `details: { followUpOf }`. The closed ticket isn't touched. Later replies to the follow-up's messages thread into the follow-up.
+  - A different sender (or no known id) → `CREATED`: a separate ticket with no parent, even if it quotes someone else's message id. Nobody can add mail to another person's thread.
+- The webhook isn't built yet; `server/fixtures/inbound/replies/*.json` hold one example per case. Tests in `server/tests/inbound-threading.test.ts` reuse them with their own ids.
 
 **Demo data** (`src/demo-data.ts`, `server/fixtures/inbound/*.json`)
 - Fixtures are inbound emails with `provider: "fixture"`. `DEMO_TICKETS` maps each file to its starting status and category: `course-login-001` OPEN/general, `course-refund-001` RESOLVED/refund, `course-question-001` OPEN/general.
