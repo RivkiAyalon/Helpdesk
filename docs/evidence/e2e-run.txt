@@ -1,0 +1,23 @@
+
+> test:e2e
+> node e2e/check-ports.ts && playwright test -c e2e
+
+Test ports free (server 3100, client 5273, worker 3200); database helpdesk_test.
+
+Running 1 test using 1 worker
+
+     1.1 e2e\tests\full-flow.spec.ts:66:1 › full flow: ingest, AI, reply, worker, resolve, close, follow-up, roles › the services are the test services (185ms)
+     1.2 e2e\tests\full-flow.spec.ts:66:1 › full flow: ingest, AI, reply, worker, resolve, close, follow-up, roles › ingest course-login-001; a second ingest adds nothing (3.9s)
+     1.3 e2e\tests\full-flow.spec.ts:66:1 › full flow: ingest, AI, reply, worker, resolve, close, follow-up, roles › sign in as the agent and open the ticket from the list (3.4s)
+     1.4 e2e\tests\full-flow.spec.ts:66:1 › full flow: ingest, AI, reply, worker, resolve, close, follow-up, roles › approve the "technical question" category suggestion (446ms)
+     1.5 e2e\tests\full-flow.spec.ts:66:1 › full flow: ingest, AI, reply, worker, resolve, close, follow-up, roles › show the AI summary (144ms)
+     1.6 e2e\tests\full-flow.spec.ts:66:1 › full flow: ingest, AI, reply, worker, resolve, close, follow-up, roles › a suggested reply cites KB-LOGIN-01 (417ms)
+     1.7 e2e\tests\full-flow.spec.ts:66:1 › full flow: ingest, AI, reply, worker, resolve, close, follow-up, roles › edit the draft, preview and approve it (1.3s)
+     1.8 e2e\tests\full-flow.spec.ts:66:1 › full flow: ingest, AI, reply, worker, resolve, close, follow-up, roles › the worker sends it once through the mock provider (4.6s)
+     1.9 e2e\tests\full-flow.spec.ts:66:1 › full flow: ingest, AI, reply, worker, resolve, close, follow-up, roles › resolve, then close (with confirmation), then refresh (676ms)
+     1.10 e2e\tests\full-flow.spec.ts:66:1 › full flow: ingest, AI, reply, worker, resolve, close, follow-up, roles › a customer reply to the closed ticket opens a new linked ticket (1.6s)
+     1.11 e2e\tests\full-flow.spec.ts:66:1 › full flow: ingest, AI, reply, worker, resolve, close, follow-up, roles › the agent does not see the users page (463ms)
+     1.12 e2e\tests\full-flow.spec.ts:66:1 › full flow: ingest, AI, reply, worker, resolve, close, follow-up, roles › the admin sees the users page (3.1s)
+  ✓  1 e2e\tests\full-flow.spec.ts:66:1 › full flow: ingest, AI, reply, worker, resolve, close, follow-up, roles (20.8s)
+
+  1 passed (39.6s)

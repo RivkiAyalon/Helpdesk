@@ -16,7 +16,7 @@ export default defineConfig({
   retries: 0,
   timeout: 120_000,
   expect: { timeout: 15_000 },
-  reporter: [['list'], ['html', { outputFolder: './playwright-report', open: 'never' }]],
+  reporter: [['list', { printSteps: true }], ['html', { outputFolder: './playwright-report', open: 'never' }]],
   use: {
     baseURL: urls.client,
     channel: 'chrome', // the installed Google Chrome; no browser download needed

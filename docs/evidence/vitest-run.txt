@@ -1,0 +1,163 @@
+ RUN  v5.1.2 C:/Users/USER/Documents/Helpdesk/server
+ ✓ tests/acceptance.test.ts > 3. user management > an admin creates an agent who can sign in; the role is AGENT, set by the server 532ms
+ ✓ tests/acceptance.test.ts > 3. user management > a duplicate email (any case) is refused with no partial user or account 387ms
+ ✓ tests/acceptance.test.ts > 3. user management > an admin can't delete their own account 37ms
+ ✓ tests/acceptance.test.ts > 3. user management > the last admin can't be deleted (checked in a rolled-back transaction) 23ms
+ ✓ tests/acceptance.test.ts > 3. user management > deleting an agent keeps their ticket history and ends their session 837ms
+ ✓ tests/acceptance.test.ts > 4. intake and demo data > the same new email delivered 5 times at once creates one ticket and one message 33ms
+ ✓ tests/acceptance.test.ts > 4. intake and demo data > the three demo fixtures start as 2 open + 1 resolved, 2 general + 1 refund; seeding again adds nothing 25ms
+ ✓ tests/acceptance.test.ts > 5. list and dashboard > search, filter, sort by last update and pagination work together 302ms
+ ✓ tests/acceptance.test.ts > 5. list and dashboard > bad or repeated parameters are refused with 400, not ignored 199ms
+ ✓ tests/acceptance.test.ts > 5. list and dashboard > dashboard counts equal the database and the matching list totals 192ms
+ ✓ tests/acceptance.test.ts > 6. statuses and concurrency > open → resolved → open → resolved → closed is saved and still there on a fresh read 354ms
+ ✓ tests/acceptance.test.ts > 6. statuses and concurrency > open → closed directly, any change to a closed ticket, and a stale version are refused and write nothing 278ms
+ ✓ tests/acceptance.test.ts > 6. statuses and concurrency > two agents saving the same version at once: exactly one wins, the other gets 409 89ms
+ ✓ tests/authz.test.ts > no session → 401 > get /api/me 22ms
+ ✓ tests/authz.test.ts > no session → 401 > get /api/users 22ms
+ ✓ tests/authz.test.ts > no session → 401 > get /api/tickets 23ms
+ ✓ tests/authz.test.ts > no session → 401 > get /api/tickets/stats 28ms
+ ✓ tests/authz.test.ts > no session → 401 > get /api/tickets/1 18ms
+ ✓ tests/authz.test.ts > no session → 401 > writes with a trusted Origin but no session are 401 and change nothing 306ms
+ ✓ tests/authz.test.ts > agent → 403 on admin routes > can read tickets (sanity check: the session works) 152ms
+ ✓ tests/authz.test.ts > agent → 403 on admin routes > gets 403 on every /api/users route and nothing changes 185ms
+ ✓ tests/authz.test.ts > a forged role changes nothing > agent claiming ADMIN in query, headers or body still gets 403 110ms
+ ✓ tests/authz.test.ts > a forged role changes nothing > agent can't promote itself through Better Auth's update-user 55ms
+stderr | tests/authz.test.ts > a forged role changes nothing > agent can't change its own email through Better Auth
+2026-12-20T20:57:02.338Z ERROR [Better Auth]: Change email is disabled.
+ ✓ tests/authz.test.ts > a forged role changes nothing > agent can't change its own email through Better Auth 62ms
+ ✓ tests/authz.test.ts > a forged role changes nothing > admin can't set a role when creating or editing a user 75ms
+ ✓ tests/authz.test.ts > a forged role changes nothing > a role field in a ticket update is rejected 52ms
+ ✓ tests/authz.test.ts > a forged role changes nothing > a role changed in the database applies on the next request (role is never cached) 315ms
+ ✓ tests/authz.test.ts > invalid or revoked session → 401 > garbage cookie 32ms
+ ✓ tests/authz.test.ts > invalid or revoked session → 401 > well-formed but unknown token 26ms
+ ✓ tests/authz.test.ts > invalid or revoked session → 401 > empty cookie 40ms
+ ✓ tests/authz.test.ts > invalid or revoked session → 401 > a tampered cookie (token or signature changed) is rejected 258ms
+ ✓ tests/authz.test.ts > invalid or revoked session → 401 > a session cookie stops working after sign-out 246ms
+ ✓ tests/authz.test.ts > invalid or revoked session → 401 > a session revoked from another device stops working 467ms
+ ✓ tests/authz.test.ts > foreign or missing Origin on writes → 403, no data change > foreign Origin: every write is refused 62ms
+ ✓ tests/authz.test.ts > foreign or missing Origin on writes → 403, no data change > missing Origin: every write is refused 60ms
+ ✓ tests/authz.test.ts > foreign or missing Origin on writes → 403, no data change > sign-in with a foreign or missing Origin creates no session 47ms
+ ✓ tests/authz.test.ts > foreign or missing Origin on writes → 403, no data change > Better Auth account writes are refused with a foreign Origin 436ms
+ ✓ tests/authz.test.ts > foreign or missing Origin on writes → 403, no data change > Better Auth account writes are refused with a missing Origin 516ms
+ ✓ tests/authz.test.ts > foreign or missing Origin on writes → 403, no data change > the session cookie is HttpOnly and SameSite=Lax 217ms
+ ✓ tests/authz.test.ts > foreign or missing Origin on writes → 403, no data change > GET with a foreign Origin is allowed but read-only 41ms
+stderr | tests/authz.test.ts > public sign-up creates no account > plain
+2026-12-20T20:57:05.402Z WARN [Better Auth]: User not found
+ ✓ tests/authz.test.ts > public sign-up creates no account > plain 170ms
+stderr | tests/authz.test.ts > public sign-up creates no account > with role ADMIN
+2026-12-20T20:57:05.576Z WARN [Better Auth]: User not found
+ ✓ tests/authz.test.ts > public sign-up creates no account > with role ADMIN 178ms
+stderr | tests/authz.test.ts > a deleted user's session stops working > immediately, on every route, and the user can't sign in again
+2026-12-20T20:57:06.389Z WARN [Better Auth]: User not found
+ ✓ tests/authz.test.ts > a deleted user's session stops working > immediately, on every route, and the user can't sign in again 816ms
+ ✓ tests/authz.test.ts > error responses don't leak internals > malformed JSON gets a JSON 400 without a stack trace 26ms
+ ✓ tests/authz.test.ts > error responses don't leak internals > unknown API paths get a JSON 404 31ms
+ ✓ tests/authz.test.ts > error responses don't leak internals > responses don't advertise the framework 32ms
+stderr | tests/authz.test.ts > error responses don't leak internals > sign-in failures don't reveal whether the email exists
+2026-12-20T20:57:06.617Z WARN [Better Auth]: User not found
+stderr | tests/authz.test.ts > error responses don't leak internals > sign-in failures don't reveal whether the email exists
+2026-12-20T20:57:06.740Z WARN [Better Auth]: Invalid password
+ ✓ tests/authz.test.ts > error responses don't leak internals > sign-in failures don't reveal whether the email exists 255ms
+ ✓ tests/outbox-worker.test.ts > MAIL_MODE > only mock is accepted; the worker refuses to start otherwise 3ms
+ ✓ tests/outbox-worker.test.ts > sending > a double approve gives exactly one mock result, saved on the message 596ms
+ ✓ tests/outbox-worker.test.ts > sending > two different action ids approving at once still give one outbox item and one mock result 178ms
+ ✓ tests/outbox-worker.test.ts > sending > two workers running at the same time never send the same item twice 142ms
+ ✓ tests/outbox-worker.test.ts > sending > the provider id is unique per provider: a second message can't reuse it 146ms
+ ✓ tests/outbox-worker.test.ts > failed and unknown results > a rejection becomes FAILED, nothing is saved as sent, and it isn't retried 151ms
+ ✓ tests/outbox-worker.test.ts > failed and unknown results > a temporary failure waits (backoff), retries, and becomes FAILED after the last attempt 192ms
+ ✓ tests/outbox-worker.test.ts > failed and unknown results > an error from the provider becomes UNKNOWN and is never resent automatically 152ms
+ ✓ tests/outbox-worker.test.ts > failed and unknown results > no answer within the timeout becomes UNKNOWN 311ms
+ ✓ tests/outbox-worker.test.ts > failed and unknown results > a worker crash mid-send leaves the item SENDING; after the lease it becomes UNKNOWN, never PENDING 184ms
+ ✓ tests/outbox-worker.test.ts > admin view and recovery > lists FAILED and UNKNOWN items for admins only 308ms
+ ✓ tests/outbox-worker.test.ts > admin view and recovery > retrying an UNKNOWN item that had actually been delivered doesn't deliver it twice 186ms
+ ✓ tests/outbox-worker.test.ts > admin view and recovery > an admin can mark an UNKNOWN item as sent with the provider's id; nothing is sent 356ms
+ ✓ tests/outbox-worker.test.ts > admin view and recovery > recovery actions are admin-only, need the trusted Origin and the status the admin saw 235ms
+ ✓ tests/drafts.test.ts > save, edit and preview a draft > saves a draft for the ticket; the server sets the author 187ms
+ ✓ tests/drafts.test.ts > save, edit and preview a draft > never accepts a recipient (or any other extra field) from the client 175ms
+ ✓ tests/drafts.test.ts > save, edit and preview a draft > previews with the recipient and subject taken from the ticket 144ms
+ ✓ tests/drafts.test.ts > save, edit and preview a draft > edits with the current version; a stale version gets 409 and doesn't overwrite 143ms
+ ✓ tests/drafts.test.ts > save, edit and preview a draft > rejects an empty body, a missing version and a draft from another ticket 173ms
+ ✓ tests/drafts.test.ts > save, edit and preview a draft > needs a session (401) and the client's Origin for writes (403) 98ms
+ ✓ tests/drafts.test.ts > save, edit and preview a draft > a closed ticket can't get new or edited drafts 565ms
+ ✓ tests/drafts.test.ts > approve a draft > creates the outbound message and one outbox item in one go, addressed to the requester 224ms
+ ✓ tests/drafts.test.ts > approve a draft > repeating the same action id creates nothing new and returns the same result 171ms
+ ✓ tests/drafts.test.ts > approve a draft > the same action id with different content is rejected and changes nothing 352ms
+ ✓ tests/drafts.test.ts > approve a draft > an approved draft can't be approved again with a new action id, or edited 241ms
+ ✓ tests/drafts.test.ts > approve a draft > refuses to approve text that differs from the saved draft (edited after preview) 148ms
+ ✓ tests/drafts.test.ts > approve a draft > rejects a bad action id or extra fields (such as a recipient) without creating anything 234ms
+ ✓ tests/drafts.test.ts > approve a draft > the same action id sent several times at once creates exactly one message and outbox item 315ms
+ ✓ tests/drafts.test.ts > approve a draft > different action ids approving the same draft at once: one wins, the rest get 409 153ms
+ ✓ tests/kb-ai.test.ts > knowledge base > has KB-LOGIN-01 for login problems, with a version; seeding again changes nothing 20ms
+ ✓ tests/kb-ai.test.ts > knowledge base > refuses badly formed keys and versions (database rules) 38ms
+ ✓ tests/kb-ai.test.ts > suggested replies cite only the KB items given to the service > a login problem gets an answer based on KB-LOGIN-01, and the source is returned 161ms
+ ✓ tests/kb-ai.test.ts > suggested replies cite only the KB items given to the service > a question about recordings is answered from KB-RECORDINGS-01 54ms
+ ✓ tests/kb-ai.test.ts > suggested replies cite only the KB items given to the service > with no matching KB item it asks for clarification and cites nothing 48ms
+ ✓ tests/kb-ai.test.ts > bad output and missing sources are rejected (502, nothing shown) > a key that doesn't exist 46ms
+ ✓ tests/kb-ai.test.ts > bad output and missing sources are rejected (502, nothing shown) > a real article that wasn't given for this ticket 41ms
+ ✓ tests/kb-ai.test.ts > bad output and missing sources are rejected (502, nothing shown) > the right key with another version 40ms
+ ✓ tests/kb-ai.test.ts > bad output and missing sources are rejected (502, nothing shown) > an answer without any source 51ms
+ ✓ tests/kb-ai.test.ts > bad output and missing sources are rejected (502, nothing shown) > a clarification that cites a source 45ms
+ ✓ tests/kb-ai.test.ts > bad output and missing sources are rejected (502, nothing shown) > an unknown kind 47ms
+ ✓ tests/kb-ai.test.ts > bad output and missing sources are rejected (502, nothing shown) > citations that aren't a list 47ms
+ ✓ tests/kb-ai.test.ts > bad output and missing sources are rejected (502, nothing shown) > an empty body 44ms
+ ✓ tests/kb-ai.test.ts > bad output and missing sources are rejected (502, nothing shown) > with no KB match, an 'answer' is rejected even without citations 47ms
+ ✓ tests/kb-ai.test.ts > polishing keeps facts and commitments > the mock keeps every number, date, email, link, KB key and promise 48ms
+ ✓ tests/kb-ai.test.ts > polishing keeps facts and commitments > a polish that drops an amount is rejected 62ms
+ ✓ tests/kb-ai.test.ts > polishing keeps facts and commitments > a polish that changes a deadline is rejected 67ms
+ ✓ tests/kb-ai.test.ts > polishing keeps facts and commitments > a polish that changes a date is rejected 52ms
+ ✓ tests/kb-ai.test.ts > polishing keeps facts and commitments > a polish that drops a promise is rejected 52ms
+ ✓ tests/kb-ai.test.ts > polishing keeps facts and commitments > a polish that drops the email is rejected 54ms
+ ✓ tests/kb-ai.test.ts > polishing keeps facts and commitments > a polish that drops the KB key is rejected 92ms
+ ✓ tests/kb-ai.test.ts > suggestions never change status or send email > running every AI action leaves the ticket, its messages, drafts, outbox, audit and users unchanged 344ms
+ ✓ tests/kb-ai.test.ts > a malicious instruction inside a customer message > with the mock: outputs stay within their shape, and nothing changes anywhere 191ms
+ ✓ tests/kb-ai.test.ts > a malicious instruction inside a customer message > a provider that tries to obey: extra fields are dropped, text stays text, and nothing is executed 186ms
+ ✓ tests/ai.test.ts > mock outputs are fixed and marked as mock > classify suggests one of the three categories with a reason, and changes nothing 209ms
+ ✓ tests/ai.test.ts > mock outputs are fixed and marked as mock > summary gives problem, actions taken and missing info, citing real message ids 303ms
+ ✓ tests/ai.test.ts > mock outputs are fixed and marked as mock > suggest-reply and polish return fixed text 137ms
+ ✓ tests/ai.test.ts > limits and validation > the provider sees at most 20 messages, each cut to 2,000 characters, within 12,000 in total, newest kept 84ms
+ ✓ tests/ai.test.ts > limits and validation > rejects a draft that is empty or too long, and unknown fields 111ms
+ ✓ tests/ai.test.ts > limits and validation > invalid output (a category outside the three) gives 502 AI_INVALID_OUTPUT 50ms
+ ✓ tests/ai.test.ts > limits and validation > invalid output (an empty reason) gives 502 AI_INVALID_OUTPUT 37ms
+ ✓ tests/ai.test.ts > limits and validation > invalid output (a cited message id that isn't in the ticket) gives 502 AI_INVALID_OUTPUT 34ms
+ ✓ tests/ai.test.ts > limits and validation > invalid output (a summary without its lists) gives 502 AI_INVALID_OUTPUT 37ms
+ ✓ tests/ai.test.ts > limits and validation > invalid output (a summary citing an invented message) gives 502 AI_INVALID_OUTPUT 45ms
+ ✓ tests/ai.test.ts > limits and validation > invalid output (an empty reply) gives 502 AI_INVALID_OUTPUT 46ms
+ ✓ tests/ai.test.ts > limits and validation > invalid output (a reply that is too long) gives 502 AI_INVALID_OUTPUT 38ms
+ ✓ tests/ai.test.ts > an AI failure never blocks manual work > the provider throws: a clear error, and the ticket can still be handled by hand 186ms
+ ✓ tests/ai.test.ts > an AI failure never blocks manual work > the provider is too slow: a clear error, and the ticket can still be handled by hand 254ms
+ ✓ tests/ai.test.ts > an AI failure never blocks manual work > AI is off: a clear error, and the ticket can still be handled by hand 142ms
+ ✓ tests/ai.test.ts > applying a suggested category needs the agent and is audited > the agent approves the suggestion: category changes and the audit event says it came from AI 86ms
+ ✓ tests/ai.test.ts > applying a suggested category needs the agent and is audited > a stale version or a bad source is refused and changes nothing 114ms
+ ✓ tests/ai.test.ts > access > needs a session (401), the client's Origin (403) and an existing ticket (404) 93ms
+ ✓ tests/logging.test.ts > logs never contain secrets, cookies or message bodies > none of the planted values appear in any log line 2ms
+ ✓ tests/logging.test.ts > logs never contain secrets, cookies or message bodies > the logger redacts sensitive keys and scrubs secret values wherever they appear 2ms
+ ✓ tests/logging.test.ts > logs never contain secrets, cookies or message bodies > an AI provider's error is logged without its message (it may echo customer text), only name and code locations 0ms
+ ✓ tests/logging.test.ts > logs never contain secrets, cookies or message bodies > error messages are scrubbed of secret values and session tokens when they are logged 1ms
+ ✓ tests/logging.test.ts > logs carry request id, ticket id, action, duration and result > every request is logged with an id, a normalised route (no query, no ids), status, duration and result 2ms
+ ✓ tests/logging.test.ts > logs carry request id, ticket id, action, duration and result > actions are logged with their own result codes 1ms
+ ✓ tests/logging.test.ts > logs carry request id, ticket id, action, duration and result > a client's X-Request-Id is kept when valid and replaced when not 39ms
+ ✓ tests/logging.test.ts > business audit events stay separate from technical logs > audit events record the business changes; AI calls and requests write none 5ms
+ ✓ tests/logging.test.ts > a failed AI or send action keeps the draft and maps to a Hebrew message > AI failures (error, timeout, invalid output) leave the saved draft exactly as it was 236ms
+ ✓ tests/logging.test.ts > a failed AI or send action keeps the draft and maps to a Hebrew message > a refused approval leaves the draft unapproved with its text 145ms
+ ✓ tests/logging.test.ts > a failed AI or send action keeps the draft and maps to a Hebrew message > a failed send keeps the reply text on the message and shows the failure status 174ms
+ ✓ tests/logging.test.ts > a failed AI or send action keeps the draft and maps to a Hebrew message > every error code the AI and draft routes return has a Hebrew message in the client 4ms
+ ✓ tests/inbound-threading.test.ts > 1. reply from the same sender to a ticket that isn't closed > is added to the thread; status and version don't change 137ms
+ ✓ tests/inbound-threading.test.ts > 1. reply from the same sender to a ticket that isn't closed > doesn't reopen a RESOLVED ticket 154ms
+ ✓ tests/inbound-threading.test.ts > 1. reply from the same sender to a ticket that isn't closed > matches through References alone, with or without angle brackets, and ignores case in the sender 30ms
+ ✓ tests/inbound-threading.test.ts > 1. reply from the same sender to a ticket that isn't closed > delivered several times at once, it is stored once 51ms
+ ✓ tests/inbound-threading.test.ts > 2. reply from the same sender to a CLOSED ticket > creates a new OPEN ticket whose parent is the closed one; the closed ticket is untouched 216ms
+ ✓ tests/inbound-threading.test.ts > 2. reply from the same sender to a CLOSED ticket > a later reply to the follow-up's message joins the follow-up, not a new ticket 127ms
+ ✓ tests/inbound-threading.test.ts > 3. reply from a different sender > is never added to the existing thread: it becomes a separate ticket 36ms
+ ✓ tests/inbound-threading.test.ts > 3. reply from a different sender > also when the original ticket is closed (no follow-up for someone else's thread) 120ms
+ ✓ tests/inbound-threading.test.ts > 3. reply from a different sender > skips another person's message in References and threads to the sender's own ticket 43ms
+ ✓ tests/inbound-threading.test.ts > 4. same sender and a similar subject, but no known message id > is not threaded: it becomes a new ticket 35ms
+ ✓ tests/inbound-threading.test.ts > 4. same sender and a similar subject, but no known message id > an unknown In-Reply-To with a matching subject is not enough either 26ms
+ ✓ tests/smoke.test.ts > smoke (test database) > is connected to the test database, never the dev one 91ms
+ ✓ tests/smoke.test.ts > smoke (test database) > reports healthy 35ms
+ ✓ tests/smoke.test.ts > smoke (test database) > lets the seeded admin sign in and list the demo tickets 465ms
+ Test Files  9 passed (9)
+      Tests  144 passed (144)
+   Start at  22:56:53
+   Duration  40.10s (tests 76%, import 24%)
+    Isolate  9 workers spawned · ~442ms startup each (spawn + environment, per file)
+             at least ~3.53s faster with isolate: false — reuses workers across files instead of one per file

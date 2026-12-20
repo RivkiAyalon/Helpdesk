@@ -1,0 +1,12 @@
+  PASS  SYSTEM audit event with a user is refused
+  PASS  duplicate provider + externalMessageId is refused
+  PASS  database still has the same number of tickets
+4. Deleting users (deleteUserChecked), rolled back
+  PASS  deleting yourself is blocked (SELF_DELETE)
+  PASS  deleting the last admin is blocked (LAST_ADMIN)
+  PASS  agent with an open assigned ticket is blocked (HAS_ASSIGNED_TICKETS)
+  PASS  agent deleted and its session revoked
+  PASS  ticket history kept: message and audit event remain, author/actor now null
+  PASS  closed ticket's assignment cleared
+  PASS  rolled back: users unchanged
+RESULT: PASS

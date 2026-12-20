@@ -2,6 +2,20 @@
 
 A support ticket system that turns support emails into tickets and uses AI to classify, summarize and suggest replies, so agents can focus on complex issues. See [project-scope.md](project-scope.md) for the full scope.
 
+## Documentation
+
+| Document | What it covers |
+| --- | --- |
+| [project-scope.md](project-scope.md) | Scope, and the decisions made while building it |
+| [tech-stack.md](tech-stack.md) | Technologies and versions (Node.js, not Bun) |
+| [implementation-plan.md](implementation-plan.md) | Phased task list with what's done |
+| [CLAUDE.md](CLAUDE.md) | Working notes and rules for Claude Code |
+| [docs/api.md](docs/api.md) | API contract: routes, bodies, responses, error codes |
+| [docs/permissions-audit.md](docs/permissions-audit.md) | Permissions audit: findings, fixes and retests |
+| [docs/acceptance.md](docs/acceptance.md) | The 12 acceptance checks with real results and evidence |
+| [docs/handoff.md](docs/handoff.md) | Short handoff for the next developer |
+| [docs/e2e.md](docs/e2e.md), [docs/logging.md](docs/logging.md), [docs/outbox-recovery.md](docs/outbox-recovery.md) | Browser test, logs vs audit events, outbox recovery |
+
 ## Students
 
 - Rivkah Ayalon-Hirsch
@@ -21,7 +35,10 @@ Main libraries:
 | Part | Libraries |
 | --- | --- |
 | Client | React 19.3, TypeScript 7.0, Vite 8.3, Tailwind CSS 4.3, React Router 8.5 |
-| Server | Express 5.3, TypeScript 5.9, tsx 4.23, Prisma 7.10 (with `@prisma/adapter-pg`), dotenv 17 |
+| Server | Express 5.3, TypeScript 5.9, tsx 4.23, Prisma 7.10 (with `@prisma/adapter-pg`), Better Auth 1.7.29, dotenv 17 |
+| Tests | Vitest 5.1, Supertest 7.3, Playwright 1.66 (uses the installed Google Chrome) |
+
+The runtime is **Node.js, not Bun**: the course slides' `bun` commands are replaced by `npm run …` / `npx …` (see [tech-stack.md](tech-stack.md)).
 
 ## Installation
 
@@ -112,6 +129,8 @@ npm test
 
 It stops with a clear message if a test port is busy and never uses the dev services. It writes an HTML report, plus a trace and screenshot on failure. Details: **[docs/e2e.md](docs/e2e.md)**.
 
+**Current results (2026-12-20):** `npm test`: 144 of 144 integration tests in 9 files. `npm run test:e2e`: the full browser flow, 12 of 12 steps. `npm run db:test`: PASS. The outputs are in [docs/evidence/](docs/evidence/), and each acceptance check is mapped to its evidence in [docs/acceptance.md](docs/acceptance.md).
+
 Optional: `npm run dev:test` starts the app against the test database at http://localhost:5273 (API on port 3100). Sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `server/.env.test`.
 
 | | Dev | Test |
@@ -134,6 +153,31 @@ Checked on 2026-12-20:
 | `npm test` | 3 of 3 passed (test database, health, admin sign-in, tickets, sign-out) ✅. With the authorization tests added later, 37 of 37 |
 | `dev:test` next to `dev` | Test client sees the test tickets, dev client sees the dev tickets ✅ |
 | Dev database after all of the above | Same row counts as before (users, accounts, tickets, messages, audit events, migrations) ✅ |
+
+## Connecting Data Grid (database viewer)
+
+Use your IDE's database tool (Data Grid) to look at the tables. It is for **checking** what the app did. Make every change through the app's UI or API, then refresh the grid. Typing rows into a table proves nothing about the app.
+
+Create two PostgreSQL data sources and keep them visibly apart:
+
+| Setting | Dev | Test |
+| --- | --- | --- |
+| Name | `Helpdesk DEV (helpdesk)` | `Helpdesk TEST (helpdesk_test)` |
+| Host / port | `localhost` / `5432` | `localhost` / `5432` |
+| User / password | from `DATABASE_URL` in `server/.env` (local demo values) | from `DATABASE_URL` in `server/.env.test` |
+| Database | `helpdesk` | `helpdesk_test` |
+| Recommended | Set the connection to **read-only**, and give it its own colour | Its own colour |
+
+The tables: `users`, `accounts`, `sessions`, `verifications`, `tickets`, `messages`, `audit_events`, `drafts`, `outbox`, `knowledge_base_articles`, `_prisma_migrations`. The tool's diagram view shows the keys and relations.
+
+The four pieces of evidence the assignment asks for. For each, note the environment, the action, the record id, and the expected vs actual result. Hide password hashes, tokens, cookies and keys:
+
+1. **`users`, `accounts`, `sessions`, `verifications`:** a user and its credential account linked by `userId`. Sign in → a session row appears; sign out → it's gone. `verifications` stays empty, but its columns show.
+2. **`tickets`, `messages`, `audit_events`:** `npm run demo:inbox` → one ticket, its inbound message and `TICKET_CREATED`. Change the status in the app → the status, `version` + 1 and a `STATUS_CHANGED` row.
+3. **Uniqueness and follow-up:** run `npm run demo:inbox` again → the message count for that `externalMessageId` stays 1. A reply to a closed ticket → a new ticket whose `parentTicketId` is the closed one.
+4. **`drafts`, `outbox`, outbound message:** save a draft → a `drafts` row and no `outbox` row. Approve → one `outbox` row (PENDING). After `npm run worker` → SENT, with `provider` and `externalMessageId` set on the message.
+
+The browser test (`npm run test:e2e`) produces exactly these changes in `helpdesk_test`, so refreshing the TEST connection after a run shows all four.
 
 ## All commands
 
@@ -324,7 +368,7 @@ On a ticket's page, agents and admins can change the status and the category:
 
 Each save sends the ticket's version number. If someone else saved the ticket in the meantime, the server refuses (409), the page shows the latest version, and nothing is overwritten. Every change is recorded in the ticket's history with who made it and the old and new values.
 
-Tested on 2026-12-20. The demo tickets were set back to their seed state afterwards:
+Tested on 2026-12-20. The demo tickets were set back to their seed state afterwards. That was done with SQL that deleted audit events, a mistake described under "Agent review examples". Tests now run on `helpdesk_test` only:
 
 | Check | Result |
 | --- | --- |
@@ -430,9 +474,11 @@ The notification is triggered by the **Task Complete** event: Claude Code's Stop
 
 ![Claude Code desktop notification after a task completes](docs/notifier.png)
 
-## Agent review example
+## Agent review examples
 
-Working with an AI agent still needs a person to check its output against the requirements. In this project:
+Working with an AI agent still needs a person to check its output against the requirements. Three examples: one from Assignment 1 and two from Assignment 2. Each shows what the agent proposed, what I checked, what changed and why.
+
+### Assignment 1: the specification didn't match the scope
 
 1. **What the agent produced:** Claude first wrote a specification (`SPEC.md`). It used 6 ticket statuses (new, open, auto-replied, escalated, resolved, closed) and its own ticket categories (billing, technical, account, general).
 2. **What I checked:** I compared it with the lecturer's [project-scope.md](project-scope.md).
@@ -443,16 +489,97 @@ Working with an AI agent still needs a person to check its output against the re
 4. **What I did:** I had Claude delete `SPEC.md` and work only from `project-scope.md`.
 5. **Result:** the database schema and the rest of the system use the statuses, categories and roles from the agreed scope.
 
+### Assignment 2, permissions: Claude assumed Better Auth checks `Origin` on its own routes
+
+1. **What the agent proposed:** for the Origin/CSRF requirement, Claude added `requireTrustedOrigin` (403 unless `Origin` equals `CLIENT_ORIGIN`) and mounted it **after** the Better Auth handler. Its reasoning: Better Auth already checks the origin on its own `/api/auth/*` routes, so our check only had to cover our routes.
+2. **What I checked:** I had Claude write negative authorization tests on the test database before trusting that. The first run: **29 passed, 4 failed**. The focused permissions audit then probed Better Auth's write routes with a valid session cookie and a foreign or missing `Origin`:
+   - `POST /api/auth/update-user` with `Origin: http://evil.example` returned 200 and **changed the user's name**;
+   - `POST /api/auth/revoke-sessions` with a foreign `Origin` **signed the user out everywhere**;
+   - `sign-out` accepted any `Origin` or none.
+
+   Better Auth checked the origin on sign-in only. This became finding **F1** (medium) in [docs/permissions-audit.md](docs/permissions-audit.md).
+3. **What changed:**
+   - `requireTrustedOrigin` moved **first**: `app.use("/api", requireTrustedOrigin)` before `app.all("/api/auth/*splat", …)`, so it covers every write under `/api`, Better Auth's included.
+   - A missing `Origin` is refused too, and the check fails closed when `CLIENT_ORIGIN` isn't set.
+   - Tests for each Better Auth write route were added to `server/tests/authz.test.ts`.
+4. **Why:** a library's protection only covers what it says it covers. "The library probably handles it" is an assumption, and the failing tests and the probe showed it was wrong. After the fix: 37 of 37 passed, 5 runs in a row. Sign-in and sign-out still worked in Chrome.
+
+### Assignment 2, process: Claude "restored" demo data by deleting audit events with SQL
+
+1. **What the agent did:** after testing status and category changes by hand on the dev database, Claude wanted to put the three demo tickets back to their seed state for the next demo. It ran SQL directly:
+   - `DELETE FROM audit_events WHERE id > …`, which deleted **17 audit events**;
+   - `UPDATE tickets …`, which set status, category and version back.
+
+   The README's status-change test table still says the demo tickets "were set back to their seed state afterwards".
+2. **What I checked:** the audit events are the ticket history. The scope and CLAUDE.md say history is never deleted, and the app itself refuses to delete tickets. Editing rows behind the app's back made the dev database lie about what had happened. I caught it right after it ran.
+3. **What changed:**
+   - **A permanent rule** (CLAUDE.md and the agent's memory): never delete audit events, and never reset, clean or restore dev data with SQL. Read-only SQL is fine.
+   - **Irreversible scenarios run in rolled-back transactions**, as `npm run db:test` does: closing a ticket, an assigned ticket blocking a deletion, deleting the last admin.
+   - **Changes the app can undo** are undone through its API (create a test agent, then delete it with `DELETE /api/users/:id`).
+   - **A separate test database, `helpdesk_test`**, with its own ports (3100 / 5273 / 3200). `test:setup` never resets anything, and the app stops at start-up in test mode unless the database name ends in `_test` and differs from the dev one.
+   - **Every test creates its own rows** (unique ids, emails, subjects). The Playwright test ingests its own copy of course-login-001 on each run.
+4. **Why:** a demo that looks tidy isn't worth a false history. Since the change, the dev database is never touched by tests: it had 3 tickets before and after the Playwright runs, and every test run is checked against the test database only.
+
+## Database backup and restore
+
+The data lives in the Docker volume `pgdata`. A Git tag doesn't save database data, so back up with `pg_dump`. Run these from the repository root (Git Bash or PowerShell); dumps go in `backups/`, which is gitignored.
+
+```bash
+# Back up the dev database (custom format: compressed, restores with pg_restore)
+mkdir -p backups
+docker exec helpdesk-postgres pg_dump -U postgres -d helpdesk -Fc > backups/helpdesk-YYYYMMDD-HHMM.dump
+
+# Restore into a NEW database first and check it (never over the live one)
+docker exec helpdesk-postgres createdb -U postgres helpdesk_restore_check
+docker exec -i helpdesk-postgres pg_restore -U postgres -d helpdesk_restore_check --no-owner < backups/helpdesk-YYYYMMDD-HHMM.dump
+docker exec helpdesk-postgres psql -U postgres -d helpdesk_restore_check -c "SELECT count(*) FROM tickets"
+```
+
+To restore for real (for example on a new machine or after losing the volume):
+1. Create an empty `helpdesk` database: `npm run db:up` on a new volume, or `createdb` as above.
+2. Run `pg_restore` into it. Don't run `migrate dev` first: the dump already contains the tables, the migrations table, the CHECK constraints and the no-delete trigger.
+3. Start the app.
+
+Never restore over a database that has data you need, and never use a restore to "undo" changes in dev data (see the review example above).
+
+**Checked on 2026-12-20:**
+- **Backup:** the dev database backed up to a 42 KB dump.
+- **Restore:** restored into a scratch database `helpdesk_restore_check`. Every table had the same row count as the original (users 3, accounts 3, tickets 3, messages 3, audit events 3, KB articles 3, migrations 7), with the no-delete trigger and all 13 CHECK constraints present.
+- **Clean-up:** the scratch database was dropped afterwards. The dev database itself was only read.
+
+## Deployment with HTTPS (not done)
+
+The app runs only locally; a live deployment is optional and wasn't done. A deployment would need:
+
+- **One HTTPS origin for client and API.** Serve the built client (`npm run build` → `client/dist`) and the API from the same domain, for example behind a reverse proxy (Caddy, nginx, or the hosting platform's TLS). This keeps the session cookie first-party and needs no CORS.
+- **Separate environment variables per environment**, set in the host's secret store, never committed:
+  - `DATABASE_URL`: a managed PostgreSQL with its own user and a strong password, not `postgres/postgres`;
+  - `BETTER_AUTH_SECRET`: a new random value of at least 32 characters, different from dev;
+  - `BETTER_AUTH_URL` and `CLIENT_ORIGIN`: the public `https://` origin. The Origin check and Better Auth compare against them exactly;
+  - `NODE_ENV=production`, plus `MAIL_MODE` and `AI_MODE` (still `mock` until real providers are added) and `LOG_LEVEL`.
+- **Cookies:** on HTTPS, Better Auth marks the session cookie `Secure` (audit finding F7). Behind a proxy, set Express `trust proxy` so the app knows the request was HTTPS.
+- **Database:** run `prisma migrate deploy` (never `migrate dev` or a reset) on each release. Schedule `pg_dump` backups and test a restore.
+- **Processes:** run the API (`node server/dist/index.js`) and the worker (`npm run worker` or a built equivalent) as two separate services with restart on failure. Use the worker's `/health` endpoint for monitoring.
+- **Rate limiting:** login rate limiting needs shared storage when there is more than one server instance (audit finding F5).
+- **Logs:** collect the JSON lines from stdout in the platform's log service. They contain no secrets or message text ([docs/logging.md](docs/logging.md)).
+- **Google sign-in (optional):** register the production callback URL.
+
 ## Known issues and incomplete parts
 
-- **Tickets can only change status and category.** Login, the seed scripts, the dashboard, the ticket list and details pages, status and category changes, and user management work. Assigning tickets, replying, AI features and real email ([implementation-plan.md](implementation-plan.md)) are not built yet.
+- **Email and AI are mock only.** `MAIL_MODE=mock` sends nothing, and `AI_MODE=mock` gives fixed rule-based output. No real provider or model is connected, and inbound email has no webhook yet (fixtures and `npm run demo:inbox` only).
+- **Not built:**
+  - assigning tickets to agents;
+  - changing roles or resetting passwords on the Users page (admins are created with `npm run db:seed-admin` or `npm run user:create -- --role ADMIN`);
+  - Dockerfiles for the app;
+  - deployment.
+- **One intermittent test failure.** `outbox-worker.test.ts` → "lists FAILED and UNKNOWN items for admins only" timed out in 4 of 12 full-suite runs on 2026-12-20 (never when the file runs alone). The cause isn't found; what was ruled out is in [docs/acceptance.md](docs/acceptance.md#open-issues).
+- **Data Grid evidence is collected by hand** and isn't in the repository.
+- **Clean-copy reproduction wasn't repeated for the Assignment 2 version** (the Assignment 1 check is below).
 - **Deleted users show as "משתמש שנמחק" in ticket history.** Their messages and history entries stay, but their name isn't kept.
-- **Admins can't change roles or reset passwords on the Users page yet.** New accounts are always agents, and admins are created with `npm run db:seed-admin` or `npm run user:create -- --role ADMIN`.
-- **A closed ticket can't be reopened.** That's by design: a new email about it should become a follow-up ticket, which isn't built yet.
-- **Notifier on Windows needs Git's `bin` folder in `PATH`.** The plugin's Stop hook runs through `sh`; without it, no notification appears.
-- **Notifications don't show while Windows "Do not disturb" is on.**
-- **The database passwords are for local development only.** `compose.yaml` and `server/.env.example` use `postgres` / `postgres`. Real deployments must use their own credentials.
-- **`npm audit` reports 3 high-severity warnings.** They come from `effect`, a library used by the Prisma command-line tool (`prisma` → `@prisma/config`), not by the running app. The suggested `npm audit fix --force` would install breaking changes, so it was not applied.
+- **A closed ticket can't be reopened.** That's by design: a new email about it becomes a linked follow-up ticket.
+- **Notifier on Windows needs Git's `bin` folder in `PATH`.** The plugin's Stop hook runs through `sh`; without it, no notification appears. Notifications also don't show while Windows "Do not disturb" is on.
+- **The database passwords are for local development only.** `compose.yaml` and `server/.env.example` use `postgres` / `postgres`; a real deployment must use its own (see "Deployment with HTTPS").
+- **`npm audit` reports high-severity warnings** in `effect`, a library used by the Prisma command-line tool (`prisma` → `@prisma/config`), not by the running app. `npm audit fix --force` would install breaking changes, so it was not applied.
 - **Leftover Android Studio files.** The project folder on the development machine also holds an unrelated Android Studio template (`app/`, Gradle files). It is excluded by `.gitignore` and is not in the repository.
 
 ## Submission checks (Assignment 1)

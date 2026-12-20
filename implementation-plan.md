@@ -32,7 +32,7 @@
 ## Phase 4: Ticket CRUD
 
 - [x] Extend the schema: ticket version and parent ticket, message direction and provider ids, audit events; tickets can't be deleted
-- [ ] Implement create ticket API endpoint
+- [ ] Implement create ticket API endpoint: not planned; tickets are created only from inbound email (`receiveInboundMessage`), as the scope describes
 - [x] Implement list tickets API endpoint (with filtering by status and category, sorting)
 - [x] Implement get ticket API endpoint
 - [x] Change ticket status and category (`PATCH /api/tickets/:id`: allowed transitions, optimistic locking, audit events) with controls on the ticket page
@@ -69,8 +69,17 @@
 
 ## Phase 8: Polish & Deployment
 
-- [ ] Add input validation and error handling across all endpoints
-- [ ] Add loading states and error states on the frontend
+- [x] Add input validation and error handling across all endpoints (unknown fields and bad parameters → 400 with a stable `code`, JSON error handler without stack traces; covered by `authz`, `drafts`, `ai` and `acceptance` tests)
+- [x] Add loading states and error states on the frontend (every page has loading, empty and error states with "נסו שוב"; checked in the browser, and the Playwright flow passes through them)
 - [ ] Write Dockerfile for server and client
-- [ ] Set up Docker Compose for local development
+- [ ] Set up Docker Compose for local development: only PostgreSQL runs in Docker (`compose.yaml`); the server, client and worker run with npm
 - [ ] Write deployment configuration
+
+## Phase 9: Testing, observability and handoff (Assignment 2)
+
+- [x] Separate test database `helpdesk_test` and test ports (3100 / 5273 / 3200); `test:setup` never resets
+- [x] Vitest + Supertest integration tests (144 in 9 files), including negative authorization tests and the permissions audit (`docs/permissions-audit.md`)
+- [x] Structured technical logs separate from audit events, with tests that logs contain no secrets (`docs/logging.md`)
+- [x] Playwright browser test of the full flow on isolated test services (`npm run test:e2e`, `docs/e2e.md`)
+- [x] API contract (`docs/api.md`), acceptance report (`docs/acceptance.md`), handoff (`docs/handoff.md`), backup and restore, and HTTPS deployment notes
+- [ ] Data Grid evidence (four screenshots): collected by the student, not automated
