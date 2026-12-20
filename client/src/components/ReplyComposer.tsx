@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import { AIBadge } from '@/components/AIBits.tsx'
-import { aiErrorMessage, type AIText } from '@/lib/ai.ts'
+import { aiErrorMessage, type AIReply, type AIText, type KbSource } from '@/lib/ai.ts'
 import { ApiError, apiGet, apiSend, useApi } from '@/lib/api.ts'
 
 const MAX_LENGTH = 20_000
@@ -152,7 +152,7 @@ function DraftForm({
 
   const text = useWatch({ control: form.control, name: 'body' }) ?? ''
   // AI help: a suggested or polished text, shown until the agent uses or dismisses it.
-  const [aiText, setAiText] = useState<(AIText & { kind: 'suggest' | 'polish' }) | null>(null)
+  const [aiText, setAiText] = useState<(AIText & { action: 'suggest' | 'polish'; reply?: Pick<AIReply, 'kind' | 'sources'> }) | null>(null)
   const [aiBusy, setAiBusy] = useState<null | 'suggest' | 'polish'>(null)
   const [aiError, setAiError] = useState<string | null>(null)
 
@@ -160,11 +160,13 @@ function DraftForm({
     setAiBusy(kind)
     setAiError(null)
     try {
-      const result =
-        kind === 'suggest'
-          ? await apiSend<AIText>('POST', `/api/tickets/${ticketId}/ai/suggest-reply`, {})
-          : await apiSend<AIText>('POST', `/api/tickets/${ticketId}/ai/polish`, { draft: text })
-      setAiText({ ...result, kind })
+      if (kind === 'suggest') {
+        const r = await apiSend<AIReply>('POST', `/api/tickets/${ticketId}/ai/suggest-reply`, {})
+        setAiText({ body: r.body, provider: r.provider, mock: r.mock, action: 'suggest', reply: { kind: r.kind, sources: r.sources } })
+      } else {
+        const r = await apiSend<AIText>('POST', `/api/tickets/${ticketId}/ai/polish`, { draft: text })
+        setAiText({ ...r, action: 'polish' })
+      }
     } catch (e) {
       setAiError(aiErrorMessage(e)) // the editor and its text are untouched
     } finally {
@@ -314,14 +316,16 @@ function DraftForm({
         </Button>
       </div>
       {aiText && (
-        <div aria-label={aiText.kind === 'suggest' ? 'הצעת תשובה' : 'טקסט מלוטש'} className="rounded-md bg-violet-50/50 p-3 text-sm ring-1 ring-violet-200">
+        <div aria-label={aiText.action === 'suggest' ? 'הצעת תשובה' : 'טקסט מלוטש'} className="rounded-md bg-violet-50/50 p-3 text-sm ring-1 ring-violet-200">
           <p className="flex items-center gap-2 font-medium">
             <AIBadge mock={aiText.mock} />
-            {aiText.kind === 'suggest' ? 'הצעת תשובה' : 'הטקסט שלך אחרי ליטוש'}
+            {aiText.action === 'suggest' ? (aiText.reply?.kind === 'CLARIFY' ? 'הצעה: לבקש פרטים נוספים' : 'הצעת תשובה') : 'הטקסט שלך אחרי ליטוש'}
           </p>
           <p dir="auto" className="mt-2 text-start break-words whitespace-pre-wrap">
             {aiText.body}
           </p>
+          {aiText.action === 'polish' && <p className="mt-2 text-xs text-muted-foreground">נבדק שכל המספרים, התאריכים, הקישורים וההתחייבויות מהטקסט שלך נשמרו.</p>}
+          {aiText.reply && <KbSources kind={aiText.reply.kind} sources={aiText.reply.sources} />}
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Button type="button" size="sm" onClick={applyAIText}>
               {text.trim() ? 'החלפת הטקסט בעורך' : 'העתקה לעורך'}
@@ -375,5 +379,35 @@ function DraftForm({
         </p>
       )}
     </form>
+  )
+}
+
+/** The knowledge-base articles a suggested reply is based on (or why there are none). */
+function KbSources({ kind, sources }: { kind: 'ANSWER' | 'CLARIFY'; sources: KbSource[] }) {
+  if (kind === 'CLARIFY' || sources.length === 0) {
+    return (
+      <p className="mt-2 text-xs text-muted-foreground" data-kb-sources="none">
+        לא נמצא מאמר מתאים במאגר הידע, ולכן ההצעה מבקשת מהפונה פרטים נוספים במקום לענות.
+      </p>
+    )
+  }
+  return (
+    <div className="mt-3 border-t border-violet-200 pt-2" data-kb-sources={sources.map((s) => s.key).join(',')}>
+      <p className="text-xs font-medium">מקורות ממאגר הידע:</p>
+      <ul className="mt-1 space-y-1">
+        {sources.map((s) => (
+          <li key={s.key}>
+            <details className="text-xs">
+              <summary className="cursor-pointer">
+                <span dir="ltr" className="font-mono">{s.key}</span> · גרסה {s.version} · {s.title}
+              </summary>
+              <p dir="auto" className="mt-1 rounded bg-white p-2 text-start whitespace-pre-wrap ring-1 ring-violet-100">
+                {s.content}
+              </p>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }

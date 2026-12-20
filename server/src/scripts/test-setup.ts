@@ -53,6 +53,7 @@ async function main() {
   const { prisma } = await import("../db.js");
   const { createUserWithPassword, UserExistsError } = await import("../users.js");
   const { seedDemoData, ticketCounts } = await import("../demo-data.js");
+  const { seedKnowledgeBase } = await import("../kb.js");
   try {
     const [{ db }] = await prisma.$queryRaw<{ db: string }[]>`SELECT current_database() AS db`;
     if (db !== dbName) throw new Error(`Connected to "${db}", expected "${dbName}".`);
@@ -73,7 +74,9 @@ async function main() {
       }
     }
 
-    console.log("4. Demo tickets:");
+    console.log("4. Knowledge base:");
+    for (const kb of await seedKnowledgeBase(prisma)) console.log(`   ${kb.created ? "inserted" : "exists  "} ${kb.key} v${kb.version}`);
+    console.log("5. Demo tickets:");
     for (const r of await seedDemoData(prisma)) {
       console.log(`   ${r.created ? "inserted" : "exists  "} ${r.messageId} (ticket #${r.ticketId})`);
     }

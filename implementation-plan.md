@@ -47,7 +47,7 @@
 - [x] Implement auto-classification endpoint (categorize incoming tickets): a suggestion the agent approves; not automatic yet
 - [x] Implement AI summary endpoint (generate ticket summary): problem, actions taken, missing info, with message citations
 - [x] Implement AI suggested reply endpoint (plus polishing the agent's draft)
-- [ ] Build knowledge base structure and seed with initial content
+- [x] Build knowledge base structure and seed with initial content (KB-LOGIN-01, KB-REFUND-01, KB-RECORDINGS-01; keys and versions; replies cite only given articles)
 - [x] Integrate AI features into ticket detail page UI
 
 ## Phase 6: Email Integration

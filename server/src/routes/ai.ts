@@ -5,7 +5,7 @@ import { Router, type Request, type Response } from "express";
 import { requireAuth } from "../middleware/auth.js";
 import { AI_LIMITS, AIError, aiClassify, aiPolishDraft, aiSuggestReply, aiSummarize, buildAIInput } from "../ai/service.js";
 
-const STATUS_FOR: Record<AIError["code"], number> = { AI_DISABLED: 503, AI_TIMEOUT: 504, AI_UNAVAILABLE: 502, AI_INVALID_OUTPUT: 502 };
+const STATUS_FOR: Record<AIError["code"], number> = { AI_DISABLED: 503, AI_TIMEOUT: 504, AI_UNAVAILABLE: 502, AI_INVALID_OUTPUT: 502, AI_MISSING_SOURCE: 502, AI_CHANGED_FACTS: 502 };
 
 class BadRequest extends Error {
   constructor(

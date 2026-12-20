@@ -4,8 +4,12 @@
 import "../env.js";
 import { prisma } from "../db.js";
 import { seedDemoData, ticketCounts } from "../demo-data.js";
+import { seedKnowledgeBase } from "../kb.js";
 
 async function main() {
+  for (const kb of await seedKnowledgeBase(prisma)) {
+    console.log(`${kb.created ? "Inserted" : "Exists  "}  ${kb.key.padEnd(20)} v${kb.version}`);
+  }
   const results = await seedDemoData(prisma);
   for (const r of results) {
     console.log(`${r.created ? "Inserted" : "Exists  "}  ${r.messageId.padEnd(20)} ticket #${r.ticketId}`);

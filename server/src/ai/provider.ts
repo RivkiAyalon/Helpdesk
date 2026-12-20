@@ -1,6 +1,7 @@
 // AI providers. Only AI_MODE=mock exists: fixed, rule-based outputs (no model, no network),
 // so results are predictable in tests and the UI marks them as mock.
 import type { TicketCategory } from "../generated/prisma/client.js";
+import type { KbArticle, KbRef } from "../kb.js";
 
 /** What a provider sees of a ticket (already limited by src/ai/service.ts). */
 export type AITicketInput = {
@@ -16,12 +17,18 @@ export type Cited = { text: string; messageIds: number[] };
 export type ClassifyResult = { category: TicketCategory; reason: string; messageIds: number[] };
 export type SummaryResult = { problem: Cited; actionsTaken: Cited[]; missingInfo: Cited[] };
 export type TextResult = { body: string };
+/**
+ * A suggested reply. ANSWER must rely on, and cite, KB articles it was given; CLARIFY asks the
+ * customer for details and cites nothing (used when no article matches).
+ */
+export type ReplyResult = { kind: "ANSWER" | "CLARIFY"; body: string; citations: KbRef[] };
 
 export interface AIProvider {
   readonly name: string;
   classify(input: AITicketInput): Promise<ClassifyResult>;
   summarize(input: AITicketInput): Promise<SummaryResult>;
-  suggestReply(input: AITicketInput): Promise<TextResult>;
+  /** `kb` holds the only articles the reply may rely on and cite. */
+  suggestReply(input: AITicketInput & { kb: KbArticle[] }): Promise<ReplyResult>;
   polishDraft(input: { draft: string; ticket: AITicketInput }): Promise<TextResult>;
 }
 
@@ -29,6 +36,7 @@ const REFUND_TERMS = ["החזר", "זיכוי", "refund", "money back", "לבט�
 const TECHNICAL_TERMS = ["שגיאה", "להיכנס", "התחבר", "לא עובד", "קישור", "error", "login", "bug", "באג", "סיסמה"];
 const GREETING = "שלום";
 const SIGN_OFF = "בברכה,\nצוות התמיכה";
+export const CLARIFY_TEXT = "תודה על הפנייה. כדי שנוכל לעזור, נשמח לפרטים נוספים: באיזה קורס מדובר, מה בדיוק ניסית לעשות, ומה קרה?";
 
 function firstMatch(input: AITicketInput, terms: string[]) {
   const sources = [{ text: input.subject, id: undefined as number | undefined }, ...input.messages.filter((m) => m.direction === "INBOUND").map((m) => ({ text: m.body, id: m.id }))];
@@ -52,7 +60,10 @@ function firstSentence(text: string, max = 160) {
  * - classify: refund words → REFUND_REQUEST; technical words → TECHNICAL_QUESTION; else GENERAL_QUESTION.
  * - summarize: the first inbound message is the problem; outbound messages are actions taken;
  *   missing info depends on the category and on what the requester already said.
- * - suggestReply: a fixed template per category.
+ * - suggestReply: with KB articles, answers from the first one and cites it; without any,
+ *   asks for clarification and cites nothing.
+ * Customer text is only data here: nothing in a message can make the mock (or any provider)
+ * do anything except return these fields; providers have no tools.
  * - polishDraft: tidies whitespace and adds a greeting and sign-off if missing.
  */
 export function createMockAIProvider(): AIProvider {
@@ -96,13 +107,15 @@ export function createMockAIProvider(): AIProvider {
     },
     async suggestReply(input) {
       const name = input.requesterName ? ` ${input.requesterName}` : "";
-      const category = (await this.classify(input)).category;
-      const middle = {
-        TECHNICAL_QUESTION: "תודה על הפנייה. כדי שנוכל לבדוק את התקלה, נשמח לדעת באיזה דפדפן ומכשיר את/ה משתמש/ת ולקבל צילום מסך של הודעת השגיאה.",
-        REFUND_REQUEST: "תודה על הפנייה. קיבלנו את בקשת ההחזר ונבדוק אותה. כדי לאתר את התשלום, נשמח לקבל את מספר ההזמנה או הקבלה.",
-        GENERAL_QUESTION: "תודה על השאלה. נבדוק ונחזור אליך עם תשובה בהקדם.",
-      }[category];
-      return { body: `${GREETING}${name},\n\n${middle}\n\n${SIGN_OFF}` };
+      const article = input.kb[0];
+      if (!article) {
+        return { kind: "CLARIFY", body: `${GREETING}${name},\n\n${CLARIFY_TEXT}\n\n${SIGN_OFF}`, citations: [] };
+      }
+      return {
+        kind: "ANSWER",
+        body: `${GREETING}${name},\n\nתודה על הפנייה. לפי המידע שלנו (${article.key}):\n${article.content}\n\n${SIGN_OFF}`,
+        citations: [{ key: article.key, version: article.version }],
+      };
     },
     async polishDraft({ draft }) {
       let body = draft

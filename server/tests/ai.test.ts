@@ -25,7 +25,6 @@ async function ticketFrom(fixture: string) {
 }
 const ai = (ticketId: number, action: string, body: object = {}) => agent.post(`/api/tickets/${ticketId}/ai/${action}`).set("Origin", ORIGIN).send(body);
 
-const TECH_REPLY = "תודה על הפנייה. כדי שנוכל לבדוק את התקלה, נשמח לדעת באיזה דפדפן ומכשיר את/ה משתמש/ת ולקבל צילום מסך של הודעת השגיאה.";
 
 beforeAll(async () => {
   agent = request.agent(app);
@@ -86,7 +85,14 @@ describe("mock outputs are fixed and marked as mock", () => {
 
   it("suggest-reply and polish return fixed text", async () => {
     const t = await ticketFrom("course-login.json");
-    expect((await ai(t.id, "suggest-reply")).body).toEqual({ body: `שלום Demo Student,\n\n${TECH_REPLY}\n\nבברכה,\nצוות התמיכה`, provider: "mock", mock: true });
+    const kbLogin = await prisma.knowledgeBaseArticle.findUniqueOrThrow({ where: { key: "KB-LOGIN-01" } });
+    expect((await ai(t.id, "suggest-reply")).body).toEqual({
+      kind: "ANSWER",
+      body: `שלום Demo Student,\n\nתודה על הפנייה. לפי המידע שלנו (KB-LOGIN-01):\n${kbLogin.content}\n\nבברכה,\nצוות התמיכה`,
+      sources: [{ key: "KB-LOGIN-01", version: kbLogin.version, title: kbLogin.title, content: kbLogin.content }],
+      provider: "mock",
+      mock: true,
+    });
     const polished = await ai(t.id, "polish", { draft: "  תודה   על הפנייה \n\n\n\n נבדוק  " });
     expect(polished.body).toEqual({ body: "שלום,\n\nתודה על הפנייה\n\nנבדוק\n\nבברכה,\nצוות התמיכה", provider: "mock", mock: true });
     // Already greeted and signed: only whitespace is tidied.
