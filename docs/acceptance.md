@@ -1,9 +1,9 @@
 # Acceptance report: Assignment 2
 
-The 12 acceptance checks from the assignment ("בדיקות קבלה לפני הגשה"), each with its **real** result and where the evidence is. Run on **2026-12-20** on the `feat/better-auth` branch, Windows 11, Node 24.19.0, PostgreSQL 17 in Docker.
+The 12 acceptance checks from the assignment ("בדיקות קבלה לפני הגשה"), each with its **real** result and where the evidence is. Run on **2026-12-20** (the clean-copy check on 2026-12-21) on the `feat/better-auth` branch, Windows 11, Node 24.19.0, PostgreSQL 17 in Docker.
 
 Status key:
-- **Pass:** run today, all assertions passed.
+- **Pass:** run on that date, all assertions passed.
 - **Pass (manual)**: checked by hand in Chrome on the date shown, not automated.
 - **Not run:** not done; the reason is given.
 
@@ -154,15 +154,21 @@ A busy test port stops the run with a clear message (checked by holding port 320
 
 **Evidence:** [evidence/e2e-run.txt](evidence/e2e-run.txt), [e2e.md](e2e.md), HTML report `e2e/playwright-report/index.html` (local), and a trace and screenshot on failure in `e2e/test-results/`.
 
-### 12. Data Grid and reproduction: **Not run** (backup and restore: **Pass**)
+### 12. Data Grid and reproduction: Data Grid screenshots **Not run**; clean copy **Pass**; backup and restore **Pass**
 **Required:** the four database screenshots match the application's actions, and a clean copy can be set up from the README, started and tested.
 
 **Result:**
 - **Data Grid screenshots: not run.** The four numbered Data Grid screenshots are collected separately by the student in the IDE, and are not part of this report or automated (the assignment doesn't require automating the tool).
-- **Clean-copy reproduction of the Assignment 2 version: not run** for this version. Assignment 1's clean-copy check is in the README ("Submission checks (Assignment 1)").
-- **Backup and restore: Pass** (run today). A `pg_dump` of the dev database was restored into a separate scratch database. Every table had the same row count, and the no-delete trigger and all 13 CHECK constraints were present. The scratch database was then dropped (README "Database backup and restore").
+- **Clean-copy reproduction: Pass** (run on 2026-12-21, commit `96ec9b5`). A fresh clone of `feat/better-auth` in a temporary folder, with a new empty database:
+  - **Setup:** `npm install`, both `.env` files copied from the examples, `db:up`, `db:migrate` (7 migrations), `db:seed-admin`, `seed:agent` and `demo:seed` all succeeded.
+  - **App and worker:** `npm run dev` answered on 3000 and 5173, and the admin and the agent signed in. A reply was saved, approved and sent by `npm run worker` (mock). This was checked over HTTP, not in a browser.
+  - **Tests:** `npm run test:setup`, then `npm test`: 144 of 144 passed. The browser test (`test:e2e`) was not run in the clean copy.
+  - **Difference from the README:** to protect the dev data, the clone used its own Compose project, container and volume, and database port 55432 instead of 5432 (a Compose override and the port in the two `.env` files).
+  - **README fixes:** the clone command now names the branch (`main` is still Assignment 1), "Running the app" now includes the worker, and a line saying the worker isn't built was corrected.
+  - **Dev data:** the row count and content hash of every table in `helpdesk` and `helpdesk_test` were the same before and after. The temporary container, volume and folder were deleted.
+- **Backup and restore: Pass** (run on 2026-12-20). A `pg_dump` of the dev database was restored into a separate scratch database. Every table had the same row count, and the no-delete trigger and all 13 CHECK constraints were present. The scratch database was then dropped (README "Database backup and restore").
 
-**Evidence:** README "Database backup and restore". Data Grid screenshots: to be added by the student.
+**Evidence:** [evidence/clean-copy-run.txt](evidence/clean-copy-run.txt), README "Database backup and restore". Data Grid screenshots: to be added by the student.
 
 ## What was tested in mock mode only
 

@@ -1,0 +1,25 @@
+Clean-copy check, 2026-12-21: fresh clone of feat/better-auth at 96ec9b5, Windows 11
+Isolation: Compose project and container helpdesk-clean, new empty volume, database port 55432
+
+== App and worker (npm run dev, npm run worker) ==
+PASS GET http://localhost:3000/api/health 200 {"status":"ok","database":"connected"}
+PASS GET http://localhost:5173/api/health 200 {"status":"ok","database":"connected"}
+PASS GET http://localhost:5173/ 200
+PASS admin sign-in
+PASS agent sign-in
+PASS users list: admin 200, agent 403 200/403
+PASS dashboard counts 3 tickets {"OPEN":2,"RESOLVED":1,"CLOSED":0}
+PASS save draft
+PASS approve: outbox PENDING
+PASS worker: reply SENT (mock) audit: TICKET_CREATED, REPLY_APPROVED, REPLY_SENT
+PASS ports 3000/5173 released
+
+== npm run test:setup ==
+Ready: helpdesk_test has 2 users and 3 tickets (2 open, 1 resolved, 0 closed).
+test:setup exit 0
+
+== npm test ==
+ RUN  v5.1.2 <temp>/hd-a2-check/Helpdesk-clean/server
+ Test Files  9 passed (9)
+      Tests  144 passed (144)
+   Duration  48.30s (tests 75%, import 23%, transform 2%)

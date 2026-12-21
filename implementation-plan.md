@@ -82,4 +82,5 @@
 - [x] Structured technical logs separate from audit events, with tests that logs contain no secrets (`docs/logging.md`)
 - [x] Playwright browser test of the full flow on isolated test services (`npm run test:e2e`, `docs/e2e.md`)
 - [x] API contract (`docs/api.md`), acceptance report (`docs/acceptance.md`), handoff (`docs/handoff.md`), backup and restore, and HTTPS deployment notes
+- [x] Clean-copy check of the Assignment 2 version (2026-12-21): setup, app, worker and `npm test` from the README
 - [ ] Data Grid evidence (four screenshots): collected by the student, not automated
