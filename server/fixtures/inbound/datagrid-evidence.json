@@ -1,0 +1,8 @@
+{
+  "provider": "fixture",
+  "messageId": "datagrid-evidence-001",
+  "from": "datagrid.student@example.test",
+  "fromName": "Demo DataGrid Student",
+  "subject": "לא מקבל את קישור הזום לשיעור",
+  "body": "שלום,\nלא קיבלתי את קישור הזום לשיעור של יום שלישי. אפשר לשלוח שוב?\nתודה"
+}

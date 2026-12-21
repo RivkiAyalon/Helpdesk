@@ -165,6 +165,8 @@ Checked on 2026-12-20:
 
 Use your IDE's database tool (Data Grid) to look at the tables. It is for **checking** what the app did. Make every change through the app's UI or API, then refresh the grid. Typing rows into a table proves nothing about the app.
 
+**Data Grid evidence (2026-12-21): Pass.** The four evidence items, with screenshots, are in [docs/evidence/datagrid.md](docs/evidence/datagrid.md).
+
 Create two PostgreSQL data sources and keep them visibly apart:
 
 | Setting | Dev | Test |
@@ -580,7 +582,6 @@ The app runs only locally; a live deployment is optional and wasn't done. A depl
   - Dockerfiles for the app;
   - deployment.
 - **One intermittent test failure.** `outbox-worker.test.ts` → "lists FAILED and UNKNOWN items for admins only" timed out in 4 of 12 full-suite runs on 2026-12-20 (never when the file runs alone). The cause isn't found; what was ruled out is in [docs/acceptance.md](docs/acceptance.md#open-issues).
-- **Data Grid evidence is collected by hand** and isn't in the repository.
 - **Deleted users show as "משתמש שנמחק" in ticket history.** Their messages and history entries stay, but their name isn't kept.
 - **A closed ticket can't be reopened.** That's by design: a new email about it becomes a linked follow-up ticket.
 - **Notifier on Windows needs Git's `bin` folder in `PATH`.** The plugin's Stop hook runs through `sh`; without it, no notification appears. Notifications also don't show while Windows "Do not disturb" is on.

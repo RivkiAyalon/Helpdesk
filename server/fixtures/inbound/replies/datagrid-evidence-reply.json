@@ -1,0 +1,10 @@
+{
+  "provider": "fixture",
+  "messageId": "datagrid-evidence-reply-001",
+  "from": "datagrid.student@example.test",
+  "fromName": "Demo DataGrid Student",
+  "subject": "Re: לא מקבל את קישור הזום לשיעור",
+  "inReplyTo": "<datagrid-evidence-001>",
+  "references": "<datagrid-evidence-001>",
+  "body": "שלום,\nהקישור שוב לא עובד בשיעור של השבוע. אפשר לבדוק?"
+}

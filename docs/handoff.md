@@ -61,7 +61,6 @@ npm run test:e2e    # Playwright full flow on test ports 3100 / 5273 / 3200
   - Dockerfiles and deployment (see README "Deployment with HTTPS").
 - **Missing features:** assigning tickets to agents, changing roles or resetting passwords from the UI.
 - **Flaky test:** `outbox-worker.test.ts` "lists FAILED and UNKNOWN items for admins only" sometimes times out in full runs. The cause isn't found yet; see [acceptance.md](acceptance.md) "Open issues".
-- **Data Grid evidence:** the four screenshots are collected by hand; not part of the repository yet.
 - **`npm audit`:** reports warnings in Prisma's command-line tool dependencies (not the running app).
 
 ## People and accounts
