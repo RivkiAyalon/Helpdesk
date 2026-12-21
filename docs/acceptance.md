@@ -164,7 +164,7 @@ A busy test port stops the run with a clear message (checked by holding port 320
   - **App and worker:** `npm run dev` answered on 3000 and 5173, and the admin and the agent signed in. A reply was saved, approved and sent by `npm run worker` (mock). This was checked over HTTP, not in a browser.
   - **Tests:** `npm run test:setup`, then `npm test`: 144 of 144 passed. The browser test (`test:e2e`) was not run in the clean copy.
   - **Difference from the README:** to protect the dev data, the clone used its own Compose project, container and volume, and database port 55432 instead of 5432 (a Compose override and the port in the two `.env` files).
-  - **README fixes:** the clone command now names the branch (`main` is still Assignment 1), "Running the app" now includes the worker, and a line saying the worker isn't built was corrected.
+  - **README fixes:** the clone command named the branch, because `main` was still Assignment 1 (a plain `git clone` again since the merge into `main`), "Running the app" now includes the worker, and a line saying the worker isn't built was corrected.
   - **Dev data:** the row count and content hash of every table in `helpdesk` and `helpdesk_test` were the same before and after. The temporary container, volume and folder were deleted.
 - **Backup and restore: Pass** (run on 2026-12-20). A `pg_dump` of the dev database was restored into a separate scratch database. Every table had the same row count, and the no-delete trigger and all 13 CHECK constraints were present. The scratch database was then dropped (README "Database backup and restore").
 

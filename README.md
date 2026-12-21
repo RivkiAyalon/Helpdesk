@@ -45,8 +45,7 @@ The runtime is **Node.js, not Bun**: the course slides' `bun` commands are repla
 Before you start, make sure Docker Desktop is running and ports 5432, 3000 and 5173 are free.
 
 ```bash
-# The Assignment 2 version is on the feat/better-auth branch (main is still the Assignment 1 version)
-git clone --branch feat/better-auth <repository-url>
+git clone <repository-url>
 cd Helpdesk
 
 # 1. Install dependencies for client and server (also generates the Prisma client)
